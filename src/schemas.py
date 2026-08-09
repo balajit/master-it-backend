@@ -1260,9 +1260,14 @@ class URLRequest(BaseModel):
 
     Accepts any http or https URL. Scheme validation is also enforced in the
     endpoint handler to give a clear error message for unsupported schemes.
+
+    ``walk_child_pages`` controls the URL-to-PDF service behavior: when True
+    (default) the linked documentation pages are crawled and merged into a
+    book; when False only the requested page is rendered.
     """
 
     url: str  # validated as AnyHttpUrl in the endpoint
+    walk_child_pages: bool = True
 
 
 class URLPDFConfirmRequest(BaseModel):

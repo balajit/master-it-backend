@@ -2,23 +2,19 @@ from __future__ import annotations
 
 from sqlalchemy import select, insert
 
-from database.base import Base, engine
+from database.base import engine
 from database.models import (
     PermissionModel,
     RoleModel,
     RolePermissionModel,
 )
-from database.models_triage import TriageFindingModel, TriageRunModel  # noqa: F401
-from learning_platform.infrastructure.persistence.models import Base as LpBase
 
 
 async def init_db() -> None:
     async with engine.begin() as conn:
-        # REDUNDANT: Alembic migrations now manage all tables. create_all is a
-        # no-op when tables already exist, kept only for backward compatibility.
-        await conn.run_sync(Base.metadata.create_all)
-        await conn.run_sync(LpBase.metadata.create_all)
-
+        # Schema is managed exclusively by Alembic migrations (see
+        # scripts/migrate.sh / `alembic upgrade head`). No DDL is executed by
+        # the service; an unmigrated database fails loudly on first query.
         # Seed roles
         for role_name in (
             "Administrator",

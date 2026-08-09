@@ -39,7 +39,7 @@ up-url-pdf:
 ## Rebuild and force-recreate url-pdf-service (applies code changes)
 redeploy-url-pdf:
 	docker compose build url-pdf-service
-	docker compose up -d --force-recreate url-pdf-service
+	docker compose up -d --force-recreate --remove-orphans  url-pdf-service
 
 ## Tail url-pdf-service logs (Ctrl+C to exit)
 logs-url-pdf:

@@ -32,6 +32,52 @@ class TestConvertUrlToPdfBytes:
         assert filename == "example_com.pdf"
 
     @pytest.mark.asyncio
+    async def test_forwards_walk_child_pages_flag(self) -> None:
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b"%PDF-1.4 fake content"
+        mock_response.headers = {"X-Filename": "example_com.pdf"}
+
+        with patch("services.url_pdf_client.httpx.AsyncClient") as mock_client_cls:
+            mock_client = AsyncMock()
+            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+            mock_client.__aexit__ = AsyncMock(return_value=False)
+            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client_cls.return_value = mock_client
+
+            await convert_url_to_pdf_bytes(
+                "https://example.com", walk_child_pages=False
+            )
+
+        _, kwargs = mock_client.post.call_args
+        assert kwargs["json"] == {
+            "url": "https://example.com",
+            "walk_child_pages": False,
+        }
+
+    @pytest.mark.asyncio
+    async def test_walk_child_pages_defaults_to_true(self) -> None:
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.content = b"%PDF-1.4 fake content"
+        mock_response.headers = {"X-Filename": "example_com.pdf"}
+
+        with patch("services.url_pdf_client.httpx.AsyncClient") as mock_client_cls:
+            mock_client = AsyncMock()
+            mock_client.__aenter__ = AsyncMock(return_value=mock_client)
+            mock_client.__aexit__ = AsyncMock(return_value=False)
+            mock_client.post = AsyncMock(return_value=mock_response)
+            mock_client_cls.return_value = mock_client
+
+            await convert_url_to_pdf_bytes("https://example.com")
+
+        _, kwargs = mock_client.post.call_args
+        assert kwargs["json"] == {
+            "url": "https://example.com",
+            "walk_child_pages": True,
+        }
+
+    @pytest.mark.asyncio
     async def test_missing_x_filename_header_uses_default(self) -> None:
         mock_response = MagicMock()
         mock_response.status_code = 200

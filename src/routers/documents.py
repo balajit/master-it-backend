@@ -1168,6 +1168,10 @@ async def convert_url_to_pdf(
 ) -> Response:
     """Scrape a URL with Playwright/Chromium and return the rendered PDF for review.
 
+    By default (``walk_child_pages=true``) the URL-to-PDF service crawls the
+    linked documentation pages and returns a merged book. Set
+    ``walk_child_pages=false`` to render only the requested page.
+
     The PDF is stored temporarily under ``uploads/url_pending/`` with a 30-minute
     TTL. Retrieve the ``X-Temp-Id`` from the response headers and pass it to
     ``POST /courses/{course_id}/documents/confirm-url-pdf`` to persist the document
@@ -1181,7 +1185,9 @@ async def convert_url_to_pdf(
     _validate_url_scheme(url_str)
 
     # Delegate scraping to the url-pdf microservice
-    pdf_bytes, filename = await convert_url_to_pdf_bytes(url_str)
+    pdf_bytes, filename = await convert_url_to_pdf_bytes(
+        url_str, walk_child_pages=request.walk_child_pages
+    )
 
     # Write to temp directory
     _URL_PDF_TEMP_DIR.mkdir(parents=True, exist_ok=True)

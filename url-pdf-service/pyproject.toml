@@ -6,8 +6,10 @@ requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]>=0.139.2",
     "httpx>=0.28.1",
+    "markdown>=3.10.3",
     "playwright>=1.62.0",
     "pydantic>=2.13.4",
+    "pypdf>=6.15.0",
     "uvicorn[standard]>=0.34.0",
 ]
 

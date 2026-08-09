@@ -2,9 +2,32 @@
 
 from __future__ import annotations
 
+import pydantic
 import pytest
+from fastapi import HTTPException
 
-from app.scraper import url_to_filename
+from app.schemas import ConvertRequest
+from app.scraper import (
+    _is_pdf_content,
+    _is_text_content,
+    _render_body_html,
+    check_url_reachable,
+    url_to_filename,
+)
+
+
+class TestConvertRequest:
+    def test_walk_child_pages_defaults_to_true(self) -> None:
+        request = ConvertRequest(url="https://example.com/docs")
+        assert request.walk_child_pages is True
+
+    def test_walk_child_pages_can_be_disabled(self) -> None:
+        request = ConvertRequest(url="https://example.com/docs", walk_child_pages=False)
+        assert request.walk_child_pages is False
+
+    def test_rejects_invalid_url(self) -> None:
+        with pytest.raises(pydantic.ValidationError):
+            ConvertRequest(url="not-a-url")
 
 
 class TestUrlToFilename:
@@ -52,3 +75,66 @@ class TestUrlToFilename:
         result = url_to_filename("https://example.com/")
         assert "example_com" in result
         assert result.endswith(".pdf")
+
+    def test_empty_url_falls_back_to_document(self) -> None:
+        assert url_to_filename("") == "document.pdf"
+
+
+class TestCheckUrlReachable:
+    async def test_rejects_non_http_scheme(self) -> None:
+        with pytest.raises(HTTPException) as exc_info:
+            await check_url_reachable("ftp://example.com/file.pdf")
+        assert exc_info.value.status_code == 400
+
+    async def test_rejects_invalid_url(self) -> None:
+        with pytest.raises(HTTPException) as exc_info:
+            await check_url_reachable("not-a-url")
+        assert exc_info.value.status_code == 400
+
+
+class TestContentDetection:
+    def test_markdown_by_url_extension(self) -> None:
+        assert _is_text_content("https://example.com/readme.md", "text/html") is True
+
+    def test_txt_by_url_extension(self) -> None:
+        assert _is_text_content("https://example.com/notes.txt", "text/html") is True
+
+    def test_markdown_by_content_type(self) -> None:
+        assert _is_text_content("https://example.com/doc", "text/markdown; charset=utf-8") is True
+
+    def test_plain_text_by_content_type(self) -> None:
+        assert _is_text_content("https://example.com/doc", "text/plain; charset=utf-8") is True
+
+    def test_html_page_is_not_text(self) -> None:
+        assert _is_text_content("https://example.com/page", "text/html; charset=utf-8") is False
+
+    def test_pdf_by_url_extension(self) -> None:
+        assert _is_pdf_content("https://example.com/manual.pdf", "application/octet-stream") is True
+
+    def test_pdf_by_content_type(self) -> None:
+        assert _is_pdf_content("https://example.com/download", "application/pdf") is True
+
+    def test_html_page_is_not_pdf(self) -> None:
+        assert _is_pdf_content("https://example.com/page", "text/html; charset=utf-8") is False
+
+
+class TestRenderBodyHtml:
+    def test_markdown_converts_heading(self) -> None:
+        result = _render_body_html("# Hello World", "text/markdown", "https://example.com/a.md")
+        assert "<h1" in result
+
+    def test_markdown_renders_fenced_code_block(self) -> None:
+        result = _render_body_html(
+            "```py\nprint('hi')\n```", "text/markdown", "https://example.com/a.md"
+        )
+        assert "<pre" in result or "<code" in result
+
+    def test_plain_text_wrapped_in_pre(self) -> None:
+        result = _render_body_html("hello world", "text/plain", "https://example.com/a.txt")
+        assert result.startswith("<pre")
+
+    def test_plain_text_escapes_html(self) -> None:
+        result = _render_body_html(
+            "<script>alert(1)</script>", "text/plain", "https://example.com/a.txt"
+        )
+        assert "<script>" not in result

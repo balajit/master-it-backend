@@ -9,3 +9,4 @@ class ConvertRequest(BaseModel):
     """Request body for POST /convert."""
 
     url: AnyHttpUrl
+    walk_child_pages: bool = True

@@ -35,11 +35,16 @@ URL_PDF_SERVICE_URL: str = os.getenv(
 _REQUEST_TIMEOUT: float = 45.0
 
 
-async def convert_url_to_pdf_bytes(url: str) -> tuple[bytes, str]:
+async def convert_url_to_pdf_bytes(
+    url: str, walk_child_pages: bool = True
+) -> tuple[bytes, str]:
     """Call the url-pdf microservice to scrape a URL and return a PDF.
 
     Args:
         url: A fully-qualified http/https URL to scrape.
+        walk_child_pages: When True the service crawls the linked
+            documentation pages and merges them into a book; when False only
+            the requested page is rendered.
 
     Returns:
         A 2-tuple of ``(pdf_bytes, filename)`` where ``filename`` is the
@@ -54,11 +59,19 @@ async def convert_url_to_pdf_bytes(url: str) -> tuple[bytes, str]:
         HTTPException 500: Unexpected error from the microservice.
     """
     endpoint = f"{URL_PDF_SERVICE_URL}/convert"
-    _LOG.info("Calling url-pdf-service: POST %s  url=%s", endpoint, url)
+    _LOG.info(
+        "Calling url-pdf-service: POST %s  url=%s  walk_child_pages=%s",
+        endpoint,
+        url,
+        walk_child_pages,
+    )
 
     try:
         async with httpx.AsyncClient(timeout=_REQUEST_TIMEOUT) as client:
-            response = await client.post(endpoint, json={"url": url})
+            response = await client.post(
+                endpoint,
+                json={"url": url, "walk_child_pages": walk_child_pages},
+            )
     except httpx.ConnectError as exc:
         _LOG.error("url-pdf-service unreachable at %s: %s", URL_PDF_SERVICE_URL, exc)
         raise HTTPException(

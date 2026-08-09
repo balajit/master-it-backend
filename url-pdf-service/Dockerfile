@@ -20,9 +20,9 @@ RUN pip install --no-cache-dir uv
 # Copy dependency manifest and install production deps only
 COPY pyproject.toml .
 RUN uv sync --no-dev
-RUN uv add playwright
 
 # Install Playwright Chromium browser into the venv
+# We explicitly install it to a path we will move later
 RUN uv run playwright install --with-deps chromium
 
 
@@ -30,7 +30,6 @@ RUN uv run playwright install --with-deps chromium
 FROM python:3.13-slim AS runtime
 
 # System libraries required by Chromium headless
-# Ref: https://playwright.dev/docs/docker
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libnss3 \
     libatk-bridge2.0-0 \
@@ -54,14 +53,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 # ── Install Comcast corporate root CA certificate ─────────────────────────────
-# Required so that Playwright/Chromium trusts HTTPS connections that pass
-# through the Comcast corporate proxy or VPN.
-COPY comcast-corp-root-ca.pem /usr/local/share/ca-certificates/comcast-corp-root-ca.crt
+#COPY comcast-corp-root-ca.pem /usr/local/share/ca-certificates/comcast-corp-root-ca.crt
 RUN update-ca-certificates
 
+# --- FIX: Move Playwright Browsers to a shared directory ---
 # Copy the venv (includes Playwright + Chromium binary) from the builder
 COPY --from=builder /app/.venv /app/.venv
-COPY --from=builder /root/.cache/ms-playwright /root/.cache/ms-playwright
+COPY --from=builder /root/.cache/ms-playwright /opt/playwright
+
+# --- FIX: Set permissions for the appuser ---
+RUN useradd --create-home --shell /bin/bash appuser \
+    && chown -R appuser:appuser /app \
+    && chown -R appuser:appuser /opt/playwright \
+    && chmod -R 755 /opt/playwright
 
 # Copy application source
 COPY app/ app/
@@ -71,21 +75,17 @@ ENV PATH="/app/.venv/bin:$PATH"
 ENV PYTHONUNBUFFERED=1
 ENV PYTHONDONTWRITEBYTECODE=1
 
-# Tell Playwright where the browsers were installed (builder stage used root)
-ENV PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright
+# --- FIX: Update Path to the new location ---
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
 
-# Point Python/httpx/requests at the updated system cert bundle so the
-# reachability HEAD check also trusts the corporate CA.
+# Point Python/httpx/requests at the updated system cert bundle
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 ENV REQUESTS_CA_BUNDLE=/etc/ssl/certs/ca-certificates.crt
 
 EXPOSE 8001
 
-# Non-root user for security
-RUN useradd --create-home --shell /bin/bash appuser \
-    && chown -R appuser:appuser /app \
-    && chmod -R 755 /root/.cache/ms-playwright
-
+# Switch to non-root user
 USER appuser
 
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8001"]
+

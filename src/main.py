@@ -66,6 +66,7 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["X-Temp-Id", "X-Filename", "X-Expires-At"],
 )
 
 OPENAPI_PROTECTED: bool = os.getenv("OPENAPI_PROTECTED", "false").lower() == "true"

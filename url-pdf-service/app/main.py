@@ -1,16 +1,20 @@
 """URL-to-PDF microservice.
 
-A stateless FastAPI service that scrapes a URL using Playwright/Chromium
-and returns the rendered page as a PDF file.
+A stateless FastAPI service that scrapes a URL using Playwright/Chromium,
+renders pages to PDFs inside the ``created_pdfs`` processing directory, and
+returns the result as PDF bytes. By default it discovers linked documentation
+pages and returns a merged book; a ``walk_child_pages`` flag restricts it to
+the requested page only.
 
 Endpoints
 ---------
 POST /convert   — Accept a URL, return PDF bytes.
 GET  /health    — Liveness check.
 
-This service has no database, no authentication, and no file storage.
-It is intended to be called only by the main application over the internal
-Docker network (not exposed publicly).
+This service has no database and no authentication. Its only on-disk state is
+the scratch ``created_pdfs`` directory used while processing. It is intended
+to be called only by the main application over the internal Docker network
+(not exposed publicly).
 """
 
 from __future__ import annotations
@@ -43,9 +47,16 @@ async def health() -> dict[str, str]:
 
 @app.post("/convert")
 async def convert(request: ConvertRequest) -> Response:
-    """Scrape a URL and return the page as a PDF.
+    """Scrape a URL and return PDF bytes.
 
-    The PDF is returned as ``application/pdf`` binary content.
+    By default (``walk_child_pages=true``) the service parses the page,
+    discovers linked documentation pages, renders each to its own PDF under
+    the ``created_pdfs`` processing directory, and merges them into a single
+    book with a nested outline. Set ``walk_child_pages=false`` to render only
+    the requested page itself (a plain single-page capture).
+
+    The result is returned as ``application/pdf`` binary content.
+
     Two response headers carry metadata:
 
     - ``X-Filename``: a URL-derived safe filename (e.g. ``example_com_page.pdf``)
@@ -59,13 +70,17 @@ async def convert(request: ConvertRequest) -> Response:
     - ``500`` — unexpected internal error
     """
     url_str = str(request.url)
-    _LOG.info("Converting URL to PDF: %s", url_str)
+    _LOG.info(
+        "Converting URL to PDF: %s (walk_child_pages=%s)",
+        url_str,
+        request.walk_child_pages,
+    )
 
     # 1. Reachability check (HEAD request, 5s timeout)
     await check_url_reachable(url_str)
 
     # 2. Scrape and render to PDF
-    pdf_bytes = await scrape_url_to_pdf_bytes(url_str)
+    pdf_bytes = await scrape_url_to_pdf_bytes(url_str, request.walk_child_pages)
 
     # 3. Derive filename from URL
     filename = url_to_filename(url_str)

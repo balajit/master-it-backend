@@ -61,12 +61,19 @@ Analyze the lesson from a student's learning perspective.
 
 Goals:
 1. Identify important vocabulary and terms.
+2. Identify key words the student has to memorize
 Rules:
 - Do not invent facts that are not supported by the lesson.
 - Preserve technical accuracy.
 - Distinguish between examples and core concepts.
 - Prefer concepts that help a student understand the subject.
-- Return only valid JSON matching the required schema as { "key_terms" :["Inert Gas", "Anion"] }
+- Return only valid JSON matching the required schema as { 
+    "Key_words" :["Valence Electron", "Anion", "Inert Gas", "Halogen"],
+    "Definitions" :[
+            {"Inert Gas": "They have the valence shells filled up and will not pariticipate in reactions.  Examples Helium, Neon"}, 
+            {"Anion" : "A negatively charged ion. When an atom gains an electron, it becomes negatively charged."}
+            ] 
+        }
 
 ## Key Terms
 
