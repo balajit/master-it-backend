@@ -6,26 +6,21 @@ import base64
 import io
 import uuid
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
 from learning_platform.api.routes.documents_common import _has_figure_nodes, build_tree_node
 from learning_platform.infrastructure.persistence.models.document_image import DocumentImageRow
 from learning_platform.models.document import (
-    CanonicalDocument,
-    DocumentMetadata,
     DocumentNode,
     Figure,
-    Heading,
-    HeadingLevel,
     Paragraph,
     StyledText,
     TextRun,
 )
 from learning_platform.stages.parser2.docling_node_mapper import _map_bridge_node
 from learning_platform.stages.parser2.docling_pymupdf_merger import BridgeNode
-
 
 # ── helpers ──────────────────────────────────────────────────────────────────
 
@@ -264,9 +259,6 @@ class TestDocumentImageRepository:
 
     @pytest.mark.asyncio
     async def test_hydrate_document_images_populates_figure_base64(self) -> None:
-        from learning_platform.infrastructure.persistence.models.document_image import (  # noqa: PLC0415
-            DocumentImageRow,
-        )
         from learning_platform.infrastructure.persistence.repositories.document_image import (  # noqa: PLC0415
             DocumentImageRepository,
         )
@@ -451,7 +443,9 @@ class TestBuildTreeNodeImages:
 class TestBookAssemblerFigureToImageItem:
     def test_image_base64_bytes_become_base64_string(self) -> None:
         """Assembler correctly encodes Figure.image_base64 bytes into ImageItem.data."""
-        from learning_platform.stages.book_assembler.assembler import BookAssembler  # noqa: PLC0415
+        from learning_platform.stages.book_assembler.assembler import (
+            BookAssembler,  # noqa: PLC0415
+        )
 
         raw_bytes = b"\x89PNG\r\nFAKE"
         expected_b64 = base64.b64encode(raw_bytes).decode("ascii")
@@ -472,7 +466,9 @@ class TestBookAssemblerFigureToImageItem:
         assert result.data == expected_b64
 
     def test_missing_image_base64_produces_empty_data(self) -> None:
-        from learning_platform.stages.book_assembler.assembler import BookAssembler  # noqa: PLC0415
+        from learning_platform.stages.book_assembler.assembler import (
+            BookAssembler,  # noqa: PLC0415
+        )
 
         figure = Figure(caption_text="no image", image_base64=None)
         node = DocumentNode(id=uuid.uuid4(), content=figure)

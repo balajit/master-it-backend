@@ -88,11 +88,11 @@ class TestAgentLessonProgressRepository:
 
     @pytest.mark.asyncio
     async def test_create_idempotent_returns_existing(self) -> None:
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
-        )
         from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
             AgentLessonProgressRow,
+        )
+        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
+            AgentLessonProgressRepository,
         )
 
         session = MagicMock()
@@ -110,11 +110,11 @@ class TestAgentLessonProgressRepository:
 
     @pytest.mark.asyncio
     async def test_mark_completed(self) -> None:
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
-        )
         from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
             AgentLessonProgressRow,
+        )
+        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
+            AgentLessonProgressRepository,
         )
 
         session = MagicMock()
@@ -129,13 +129,14 @@ class TestAgentLessonProgressRepository:
 
     @pytest.mark.asyncio
     async def test_mark_failed_records_missing_agents(self) -> None:
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
-        )
+        import json
+
         from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
             AgentLessonProgressRow,
         )
-        import json
+        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
+            AgentLessonProgressRepository,
+        )
 
         session = MagicMock()
         row = AgentLessonProgressRow(status="pending")
@@ -149,11 +150,11 @@ class TestAgentLessonProgressRepository:
         assert row.error_message == "LLM timeout"
 
     def test_count_failed(self) -> None:
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
-        )
         from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
             AgentLessonProgressRow,
+        )
+        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
+            AgentLessonProgressRepository,
         )
 
         repo = AgentLessonProgressRepository(MagicMock())

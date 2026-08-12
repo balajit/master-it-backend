@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 
@@ -32,7 +32,6 @@ from learning_platform.models.book import (
     CanonicalBook,
     TextItem,
 )
-
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -127,11 +126,11 @@ class TestCuratorAgentOrchestrator:
     @pytest.mark.asyncio
     async def test_run_pipeline_collects_sub_agent_output(self) -> None:
         from learning_platform.agents.curator.orchestrator import CuratorAgent
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
-        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
+        )
+        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
+            AgentLessonProgressRepository,
         )
 
         book = _make_book(num_lessons=1)
@@ -208,13 +207,13 @@ class TestCuratorAgentOrchestrator:
     async def test_run_pipeline_marks_lesson_failed_on_sub_agent_error(self) -> None:
         """When a sub-agent raises, the lesson is marked failed and pipeline raises partial failure."""
         from learning_platform.agents.curator.orchestrator import CuratorAgent
-        from learning_platform.pipeline.agent_pipeline import AgentPipelinePartialFailureError
-        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
-            AgentLessonProgressRepository,
-        )
         from learning_platform.infrastructure.persistence.repositories.agent_lesson_completions import (
             AgentLessonCompletionRepository,
         )
+        from learning_platform.infrastructure.persistence.repositories.agent_lesson_progress import (
+            AgentLessonProgressRepository,
+        )
+        from learning_platform.pipeline.agent_pipeline import AgentPipelinePartialFailureError
 
         book = _make_book(num_lessons=1)
         agent = CuratorAgent()
@@ -241,14 +240,14 @@ class TestCuratorAgentOrchestrator:
                 "find_completed_agents",
                 new=AsyncMock(return_value=set()),
             ),
+            pytest.raises(AgentPipelinePartialFailureError),
         ):
-            with pytest.raises(AgentPipelinePartialFailureError):
-                await agent.run_pipeline(
-                    book=book,
-                    document_id=book.document_id,
-                    agent_process_id=1,
-                    session=session,
-                )
+            await agent.run_pipeline(
+                book=book,
+                document_id=book.document_id,
+                agent_process_id=1,
+                session=session,
+            )
 
         mark_failed_mock.assert_awaited_once()
 
@@ -343,11 +342,11 @@ class TestAgentPipelineOutputRepository:
 
     @pytest.mark.asyncio
     async def test_save_quiz_questions_serialises_choices_as_json(self) -> None:
-        from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
-            AgentPipelineOutputRepository,
-        )
         from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
             QuizQuestionRow,
+        )
+        from learning_platform.infrastructure.persistence.repositories.agent_pipeline_outputs import (
+            AgentPipelineOutputRepository,
         )
 
         session = MagicMock()

@@ -87,6 +87,7 @@ class NodeType(StrEnum):
     TABLE_OF_CONTENTS = "table_of_contents"
     TEXT_ITEM = "text_item"
     FORM_AREA = "form_area"
+    LINK = "link"
 
 
 class HeadingLevel(IntEnum):
@@ -655,6 +656,27 @@ class TableOfContents(BaseModel):
 # Discriminated Union
 # ──────────────────────────────────────────────────────────────────────────────
 
+
+class Link(BaseModel):
+    """A hyperlink or cross-reference within the document.
+
+    ``link_type`` distinguishes between:
+    - "internal": link to another node in this document (target_id set)
+    - "external": link to a URL (url set)
+    - "page": link to a specific page number (page_number set)
+    - "outline": link from PDF outline/bookmark (outline_level set)
+    """
+
+    type: Literal["link"] = "link"
+    link_type: Literal["internal", "external", "page", "outline"] = "external"
+    text: StyledText = Field(default_factory=StyledText)  # link text/label
+    url: str = ""  # for external links
+    target_id: UUID | None = None  # for internal links to DocumentNode
+    page_number: int = 0  # for page links
+    outline_level: int = 0  # for PDF outline entries
+    metadata: dict[str, Any] = Field(default_factory=dict)
+
+
 ContentBlock = Annotated[
     Paragraph
     | TextItem
@@ -675,7 +697,8 @@ ContentBlock = Annotated[
     | PageBreak
     | PageHeader
     | PageFooter
-    | TableOfContents,
+    | TableOfContents
+    | Link,
     Field(discriminator="type"),
 ]
 

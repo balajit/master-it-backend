@@ -17,6 +17,7 @@ from learning_platform.pipeline.base import (
     SearchIndex,
     SemanticEnricher,
     StructuralNormalizer,
+    UrlToPdfSource,
     VectorIndexer,
 )
 from learning_platform.pipeline.event_bus import EventBus, SimpleEventBus
@@ -38,6 +39,7 @@ __all__ = [
     "SearchIndex",
     "SemanticEnricher",
     "StructuralNormalizer",
+    "UrlToPdfSource",
     "VectorIndexer",
     # Orchestrator
     "PipelineOrchestrator",

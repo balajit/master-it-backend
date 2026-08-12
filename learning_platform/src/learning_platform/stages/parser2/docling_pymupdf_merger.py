@@ -551,6 +551,7 @@ class DoclingPyMuPDFMerger:
         pdf_options.generate_page_images = True
         pdf_options.generate_picture_images = True
         pdf_options.generate_table_images = True
+        pdf_options.do_code_enrichment = True
 
         # Helps detect complex visual table structures and grids
         pdf_options.table_structure_options = TableStructureOptions(
@@ -568,11 +569,21 @@ class DoclingPyMuPDFMerger:
 
         self.fitz_doc: Any = None
         self.page_style_caches: dict[int, PageStyleCache] = {}
+        self._page_headers: dict[int, list[BridgeNode]] = {}
+        self._page_footers: dict[int, list[BridgeNode]] = {}
+        self._figure_captions: dict[str, BridgeNode] = {}  # figure_ref -> caption_node
+        self._pdf_outline: list[dict] = []  # PDF outline/bookmarks
+        self._pdf_links: list[dict] = []  # PDF link annotations
+        
         if self._is_pdf:
             try:
                 import fitz  # noqa: PLC0415
 
                 self.fitz_doc = fitz.open(source)
+                # Extract PDF outline (bookmarks)
+                self._extract_pdf_outline()
+                # Extract PDF link annotations
+                self._extract_pdf_links()
                 self.page_style_caches = {
                     int(page.number) + 1: PageStyleCache(page) for page in self.fitz_doc
                 }
@@ -638,6 +649,18 @@ class DoclingPyMuPDFMerger:
         self._propagate_bounds(root)
         self._sort_tree_spatially(root)
 
+        # Inject page headers and footers into the tree
+        self._inject_page_furniture(root)
+
+        # Associate captions with figures
+        self._associate_captions_with_figures()
+
+        # Inject PDF outline as link nodes
+        self._inject_pdf_outline_as_links(root)
+
+        # Inject PDF link annotations as link nodes
+        self._inject_pdf_links(root)
+
         return BridgeDocument(
             root=root,
             source=self.source,
@@ -652,6 +675,12 @@ class DoclingPyMuPDFMerger:
             items_with_levels = list(self.docling_doc.iterate_items())
 
         for doc_item, level in items_with_levels:
+            label = _extract_label(doc_item)
+
+            # Detect page headers and footers by Docling label
+            is_page_header = label.upper() == "PAGE_HEADER"
+            is_page_footer = label.upper() == "PAGE_FOOTER"
+
             node = BridgeNode(
                 docling_item=doc_item,
                 self_ref=_extract_self_ref(doc_item),
@@ -662,6 +691,18 @@ class DoclingPyMuPDFMerger:
                 text=str(getattr(doc_item, "text", "") or "").strip(),
             )
             self._extract_geometry_and_style(node)
+
+            # Collect page headers/footers for later injection
+            if is_page_header and node.page_no > 0:
+                self._page_headers.setdefault(node.page_no, []).append(node)
+            elif is_page_footer and node.page_no > 0:
+                self._page_footers.setdefault(node.page_no, []).append(node)
+
+            # Detect figure captions (label CAPTION)
+            is_caption = label.upper() == "CAPTION"
+            if is_caption and node.page_no > 0:
+                # Store caption for later association with nearby figure
+                self._figure_captions[node.self_ref or f"caption_{node.id}"] = node
 
             for expanded_node in self._expand_docling_text_node(node):
                 self.nodes_by_id[expanded_node.id] = expanded_node
@@ -1188,6 +1229,261 @@ class DoclingPyMuPDFMerger:
         for child in node.children:
             self._sort_tree_spatially(child)
 
+    def _inject_page_furniture(self, root: BridgeNode) -> None:
+        """Inject page headers and footers as synthetic nodes in the tree."""
+        # Group by page
+        pages_with_headers = set(self._page_headers.keys())
+        pages_with_footers = set(self._page_footers.keys())
+        all_pages = pages_with_headers | pages_with_footers
+
+        for page_no in sorted(all_pages):
+            page_header_nodes = self._page_headers.get(page_no, [])
+            page_footer_nodes = self._page_footers.get(page_no, [])
+
+            if not page_header_nodes and not page_footer_nodes:
+                continue
+
+            # Find or create a page container node
+            page_container = self._get_or_create_page_container(root, page_no)
+
+            # Add header nodes
+            for header_node in page_header_nodes:
+                header_node.is_synthetic = True
+                header_node.metadata["role"] = "page_header"
+                header_node.parent_id = page_container.id
+                page_container.children.append(header_node)
+                self.nodes_by_id[header_node.id] = header_node
+
+            # Add footer nodes
+            for footer_node in page_footer_nodes:
+                footer_node.is_synthetic = True
+                footer_node.metadata["role"] = "page_footer"
+                footer_node.parent_id = page_container.id
+                page_container.children.append(footer_node)
+                self.nodes_by_id[footer_node.id] = footer_node
+
+    def _get_or_create_page_container(self, root: BridgeNode, page_no: int) -> BridgeNode:
+        """Get or create a synthetic container node for a specific page."""
+        container_ref = f"#/pages/{page_no}"
+        existing = self.ref_to_node.get(container_ref)
+        if existing:
+            return existing
+
+        container = BridgeNode(
+            self_ref=container_ref,
+            parent_cref=self.body_ref,
+            level=1,
+            label=f"AI-PAGE-{page_no}",
+            name="PageContainer",
+            is_synthetic=True,
+            page_no=page_no,
+            metadata={"role": "AI-page_container"},
+        )
+        self.ref_to_node[container_ref] = container
+        self.nodes_by_id[container.id] = container
+
+        # Attach to root
+        container.parent_id = root.id
+        root.children.append(container)
+
+        return container
+
+
+
+
+
+    def _extract_pdf_outline(self) -> None:
+        """Extract PDF outline (bookmarks) from the PDF using PyMuPDF."""
+        if self.fitz_doc is None:
+            return
+
+        try:
+            outline = self.fitz_doc.get_toc()
+            if not outline:
+                return
+
+            for entry in outline:
+                level = entry[0]  # 1 = top level, 2 = second level, etc.
+                title = entry[1]
+                page_no = entry[2]
+                self._pdf_outline.append({
+                    "level": level,
+                    "title": title,
+                    "page_no": page_no,
+                })
+        except Exception as exc:
+            _LOG.warning("Failed to extract PDF outline: %s", exc)
+
+    def _extract_pdf_links(self) -> None:
+        """Extract PDF link annotations from each page using PyMuPDF."""
+        if self.fitz_doc is None:
+            return
+
+        try:
+            for page_no, page in enumerate(self.fitz_doc, start=1):
+                links = page.get_links()
+                for link in links:
+                    link_type = link.get("kind", 0)
+                    # kind: 1 = URI, 2 = GoTo (internal), 3 = GoToR (remote), 4 = Named, 5 = GoToE (embedded)
+                    if link_type == 1:  # URI
+                        uri = link.get("uri", "")
+                        if uri:
+                            self._pdf_links.append({
+                                "page_no": page_no,
+                                "link_type": "external",
+                                "uri": uri,
+                                "rect": link.get("rect", None),
+                            })
+                    elif link_type == 2:  # GoTo (internal destination)
+                        dest = link.get("to", None)
+                        if dest:
+                            self._pdf_links.append({
+                                "page_no": page_no,
+                                "link_type": "internal",
+                                "named_dest": dest,
+                                "rect": link.get("rect", None),
+                            })
+                    elif link_type == 3:  # GoToR (remote PDF)
+                        uri = link.get("uri", "")
+                        if uri:
+                            self._pdf_links.append({
+                                "page_no": page_no,
+                                "link_type": "external",
+                                "uri": uri,
+                                "rect": link.get("rect", None),
+                            })
+                    elif link_type == 4:  # Named destination
+                        named_dest = link.get("named_dest", "")
+                        if named_dest:
+                            self._pdf_links.append({
+                                "page_no": page_no,
+                                "link_type": "internal",
+                                "named_dest": named_dest,
+                                "rect": link.get("rect", None),
+                            })
+        except Exception as exc:
+            _LOG.warning("Failed to extract PDF links: %s", exc)
+
+    def _associate_captions_with_figures(self) -> None:
+        """Associate caption nodes with their nearest figure on the same page."""
+        # Find all figure/picture nodes
+        figure_nodes: list[BridgeNode] = []
+        for node in self.nodes_by_id.values():
+            if node.label.lower() in {"picture", "figure", "image"} and node.page_no > 0:
+                figure_nodes.append(node)
+
+        # For each caption, find the nearest figure on the same page
+        for caption_ref, caption_node in self._figure_captions.items():
+            if caption_node.page_no <= 0:
+                continue
+
+            # Find figures on the same page
+            page_figures = [f for f in figure_nodes if f.page_no == caption_node.page_no]
+            if not page_figures:
+                continue
+
+            # Find nearest figure by vertical distance (caption usually below figure)
+            caption_center_y = caption_node.center_y
+            best_figure = None
+            best_distance = float("inf")
+
+            for figure in page_figures:
+                figure_center_y = figure.center_y
+                # Only consider figures above the caption (within reason)
+                distance = caption_center_y - figure_center_y
+                if 0 <= distance < best_distance and distance < 0.15:  # within 15% of page height
+                    best_distance = distance
+                    best_figure = figure
+
+            if best_figure:
+                # Store caption text in figure metadata for the mapper
+                best_figure.metadata["caption_text"] = caption_node.text
+                best_figure.metadata["caption_node_id"] = caption_ref
+                best_figure.metadata["caption_self_ref"] = caption_node.self_ref
+
+    def _inject_pdf_outline_as_links(self, root: BridgeNode) -> None:
+        """Inject PDF outline entries as synthetic Link nodes in the tree."""
+        if not self._pdf_outline:
+            return
+
+        for outline_entry in self._pdf_outline:
+            page_no = outline_entry.get("page_no", 0)
+            if page_no <= 0:
+                continue
+
+            # Find or create page container
+            page_container = self._get_or_create_page_container(root, page_no)
+
+            # Create synthetic link node for outline entry
+            link_node = BridgeNode(
+                self_ref=None,
+                parent_cref=None,
+                level=outline_entry.get("level", 1),
+                label="outline",
+                name="OutlineItem",
+                text=outline_entry.get("title", ""),
+                page_no=page_no,
+                norm_top=0.0,
+                norm_left=0.0,
+                norm_bottom=0.0,
+                norm_right=0.0,
+                is_synthetic=True,
+                metadata={
+                    "role": "pdf_outline_link",
+                    "link_type": "outline",
+                    "outline_level": outline_entry.get("level", 1),
+                    "target_page": page_no,
+                },
+            )
+            link_node.parent_id = page_container.id
+            page_container.children.append(link_node)
+            self.nodes_by_id[link_node.id] = link_node
+
+    def _inject_pdf_links(self, root: BridgeNode) -> None:
+        """Inject PDF link annotations as synthetic Link nodes in the tree."""
+        if not self._pdf_links:
+            return
+
+        for link_data in self._pdf_links:
+            page_no = link_data.get("page_no", 0)
+            if page_no <= 0:
+                continue
+
+            # Find or create page container
+            page_container = self._get_or_create_page_container(root, page_no)
+
+            link_type = link_data.get("link_type", "external")
+            uri = link_data.get("uri", "")
+            named_dest = link_data.get("named_dest", "")
+
+            # Determine link text - use URI or named destination as fallback
+            link_text = uri or named_dest or "Link"
+
+            # Create synthetic link node
+            link_node = BridgeNode(
+                self_ref=None,
+                parent_cref=None,
+                level=1,
+                label="link",
+                name="LinkAnnotation",
+                text=link_text,
+                page_no=page_no,
+                norm_top=0.0,
+                norm_left=0.0,
+                norm_bottom=0.0,
+                norm_right=0.0,
+                is_synthetic=True,
+                metadata={
+                    "role": "pdf_link",
+                    "link_type": link_type,
+                    "uri": uri,
+                    "named_dest": named_dest,
+                    "target_page": page_no,
+                },
+            )
+            link_node.parent_id = page_container.id
+            page_container.children.append(link_node)
+            self.nodes_by_id[link_node.id] = link_node
 
 def compute_bbox_overlap_ratio(box1: list[float], box2: Any) -> float:
     """Compatibility helper retained for tests/import stability."""

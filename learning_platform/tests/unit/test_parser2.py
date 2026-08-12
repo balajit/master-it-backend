@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -1040,3 +1040,32 @@ class TestAdapterInterface:
         assert doc.title == "Doc"
         assert doc.metadata.page_count == 3
         assert len(doc.nodes) == 1
+
+
+class TestDoclingConversionOptions:
+    def test_pipeline_options_enable_code_enrichment(self) -> None:
+        from docling import document_converter as converter_mod  # noqa: PLC0415
+        from docling.datamodel.base_models import InputFormat  # noqa: PLC0415
+
+        captured: dict[str, Any] = {}
+        fake_document = Mock()
+        fake_result = Mock()
+        fake_result.document = fake_document
+        fake_converter = Mock()
+        fake_converter.convert.return_value = fake_result
+
+        def fake_document_converter(*args: Any, **kwargs: Any) -> Mock:
+            captured["format_options"] = kwargs.get("format_options", {})
+            return fake_converter
+
+        with patch.object(converter_mod, "DocumentConverter", fake_document_converter):
+            merger = DoclingPyMuPDFMerger(source="sample.html")
+
+        pdf_options = captured["format_options"][InputFormat.PDF].pipeline_options
+        assert pdf_options.do_code_enrichment is True
+        assert pdf_options.do_table_structure is True
+        assert pdf_options.generate_picture_images is True
+        assert pdf_options.generate_page_images is True
+        assert pdf_options.generate_table_images is True
+        assert pdf_options.table_structure_options.do_cell_matching is True
+        assert merger.docling_doc is fake_document

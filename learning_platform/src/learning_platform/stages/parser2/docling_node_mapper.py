@@ -17,9 +17,12 @@ from learning_platform.models.document import (
     Heading,
     HeadingLevel,
     InlineStyle,
+    Link,
     ListBlock,
     ListItem,
     ListStyle,
+    PageFooter,
+    PageHeader,
     Paragraph,
     SourceLocation,
     StyledText,
@@ -75,6 +78,33 @@ def _map_bridge_node(node: BridgeNode, source: str) -> DocumentNode:
                 "role": "AI-table_row",
                 "table_row_index": node.metadata.get("table_row_index", 0),
             },
+        )
+    elif role == "page_header":
+        mapped = DocumentNode(
+            id=uuid4(),
+            content=PageHeader(
+                text=StyledText(runs=[TextRun(text=node.text, style=_inline_style(node))])
+            ),
+        )
+    elif role == "page_footer":
+        mapped = DocumentNode(
+            id=uuid4(),
+            content=PageFooter(
+                text=StyledText(runs=[TextRun(text=node.text, style=_inline_style(node))]),
+                page_number=node.page_no,
+            ),
+        )
+    elif role in {"pdf_outline_link", "pdf_link"}:
+        link_type = node.metadata.get("link_type", "external")
+        mapped = DocumentNode(
+            id=uuid4(),
+            content=Link(
+                link_type=link_type,
+                text=StyledText(runs=[TextRun(text=node.text, style=_inline_style(node))]),
+                url=node.metadata.get("uri", ""),
+                page_number=node.metadata.get("target_page", 0),
+                outline_level=node.metadata.get("outline_level", 0),
+            ),
         )
     elif role == "AI-table_cell":
         mapped = _make_text_node(node)
@@ -141,7 +171,9 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
         language = str(node.metadata.get("language", "") or "")
         return DocumentNode(id=uuid4(), content=CodeBlock(code=node.text, language=language))
     if name == "PictureItem" or lowered in {"picture", "figure", "image"}:
-        figure = Figure(caption_text=node.text)
+        # Use associated caption if available, otherwise fall back to node text
+        caption_text = node.metadata.get("caption_text", "") or node.text
+        figure = Figure(caption_text=caption_text)
         if node.image_pil is not None:
             import io  # noqa: PLC0415
 

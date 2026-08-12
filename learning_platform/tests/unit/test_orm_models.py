@@ -4,20 +4,6 @@ from __future__ import annotations
 
 import uuid
 
-from learning_platform.infrastructure.persistence.models.agent_lesson_completions import (
-    AgentLessonCompletionRow,
-)
-from learning_platform.infrastructure.persistence.models.agent_lesson_progress import (
-    AgentLessonProgressRow,
-)
-from learning_platform.infrastructure.persistence.models.agent_pipeline_outputs import (
-    AgentFlashcardRow,
-    KeywordRow,
-    PracticeQuestionRow,
-    QuizQuestionRow,
-    SummaryRow,
-)
-from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
 from learning_platform.infrastructure.persistence.models.annotation import AnnotationRow
 from learning_platform.infrastructure.persistence.models.base import Base
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow

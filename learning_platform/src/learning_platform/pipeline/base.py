@@ -14,6 +14,9 @@ Core pipeline (page-based):
     KnowledgeGraphBuilder → KnowledgeGraph
     LearningSequenceBuilder → StudyPlan
 
+Web-source pipeline (Phase 1):
+    UrlToPdfSource → local PDF path, then the core pipeline above.
+
 Plugin-provided stages:
     QuizGenerator → list[Quiz]
     DocumentSummarizer → list[Summary]
@@ -73,6 +76,24 @@ class AbstractParser(Protocol):
     def supports(self, source: str) -> bool: ...
 
     def confidence(self, source: str) -> float: ...
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Web-source stage
+# ──────────────────────────────────────────────────────────────────────────────
+
+
+@runtime_checkable
+class UrlToPdfSource(Protocol):
+    """Converts a web URL into a local PDF file path for the parser stage.
+
+    Phase 1 of the web-source integration: the stage scrapes the page,
+    renders a PDF, and returns the path of that PDF so the regular
+    file-based parser can consume it. Phase 2 will replace this with a
+    direct URL → ``CanonicalDocument`` mapping; the seam stays the same.
+    """
+
+    def scrape_to_pdf(self, url: str) -> str: ...
 
 
 # ──────────────────────────────────────────────────────────────────────────────

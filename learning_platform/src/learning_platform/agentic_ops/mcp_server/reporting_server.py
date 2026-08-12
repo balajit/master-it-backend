@@ -7,7 +7,7 @@ from typing import Any, Protocol
 from mcp.server import MCPServer
 
 from learning_platform.agentic_ops.contracts.mcp import ReportScope
-from learning_platform.agentic_ops.reporting import TriageReportService
+from learning_platform.agentic_ops.reporting import BUNDLES, TriageReportService
 
 MCP_REPORT_SERVER_NAME = "master-it-triage-report-service"
 STREAMABLE_HTTP_REPORT_PATH = "/mcp/lp/reporting"
@@ -38,9 +38,26 @@ class ReportService(Protocol):
         page_size: int,
     ) -> Any: ...
 
+    async def report_blocks(
+        self,
+        *,
+        scope: ReportScope,
+        block_names: list[str],
+    ) -> Any: ...
+
+    async def report_dependency_chain(
+        self,
+        *,
+        scope: ReportScope,
+        table_name: str,
+    ) -> Any: ...
+
 
 def create_report_mcp_server(report_service: ReportService | None = None) -> MCPServer:
     service = report_service or TriageReportService()
+    if report_service is None:
+        # Startup hook: generate + verify the SQL tree (fail fast).
+        service.ensure_blocks_ready()
     server = MCPServer(MCP_REPORT_SERVER_NAME)
 
     @server.tool(name="db.report_all_entries", structured_output=True)
@@ -79,6 +96,54 @@ def create_report_mcp_server(report_service: ReportService | None = None) -> MCP
             cursor=cursor,
             page_size=page_size,
         )
+
+    @server.tool(name="db.report_study_plan_entries", structured_output=True)
+    async def report_study_plan_entries(scope: dict[str, Any]) -> dict[str, Any]:
+        parsed_scope = ReportScope.model_validate(scope)
+        result = await service.report_blocks(
+            scope=parsed_scope,
+            block_names=list(BUNDLES["study_plan"]),
+        )
+        return result.model_dump(mode="json")
+
+    @server.tool(name="db.report_course_entries", structured_output=True)
+    async def report_course_entries(scope: dict[str, Any]) -> dict[str, Any]:
+        parsed_scope = ReportScope.model_validate(scope)
+        result = await service.report_blocks(
+            scope=parsed_scope,
+            block_names=list(BUNDLES["course"]),
+        )
+        return result.model_dump(mode="json")
+
+    @server.tool(name="db.report_document_entries", structured_output=True)
+    async def report_document_entries(scope: dict[str, Any]) -> dict[str, Any]:
+        parsed_scope = ReportScope.model_validate(scope)
+        result = await service.report_blocks(
+            scope=parsed_scope,
+            block_names=list(BUNDLES["document"]),
+        )
+        return result.model_dump(mode="json")
+
+    @server.tool(name="db.report_all_blocks_entries", structured_output=True)
+    async def report_all_blocks_entries(scope: dict[str, Any]) -> dict[str, Any]:
+        parsed_scope = ReportScope.model_validate(scope)
+        result = await service.report_blocks(
+            scope=parsed_scope,
+            block_names=list(BUNDLES["all"]),
+        )
+        return result.model_dump(mode="json")
+
+    @server.tool(name="db.report_dependency_chain", structured_output=True)
+    async def report_dependency_chain(
+        scope: dict[str, Any],
+        table_name: str,
+    ) -> dict[str, Any]:
+        parsed_scope = ReportScope.model_validate(scope)
+        result = await service.report_dependency_chain(
+            scope=parsed_scope,
+            table_name=table_name,
+        )
+        return result.model_dump(mode="json")
 
     return server
 

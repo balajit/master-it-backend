@@ -25,16 +25,18 @@ class TestLLMGatewayProbe:
         mock_client.list = AsyncMock(return_value=MagicMock())
         mock_llm._async_client = mock_client
 
-        with patch(
-            "learning_platform.agents.llm.gateway_probe.LLMGatewayProbe._probe",
-            new=AsyncMock(),
-        ):
-            with patch(
+        with (
+            patch(
+                "learning_platform.agents.llm.gateway_probe.LLMGatewayProbe._probe",
+                new=AsyncMock(),
+            ),
+            patch(
                 "learning_platform.agents.llm.adapter.LLMFactory.create",
                 return_value=mock_llm,
-            ):
-                probe = LLMGatewayProbe()
-                result = await probe.is_available(settings, timeout=5.0)
+            ),
+        ):
+            probe = LLMGatewayProbe()
+            result = await probe.is_available(settings, timeout=5.0)
         assert result is True
 
     @pytest.mark.asyncio
@@ -47,13 +49,15 @@ class TestLLMGatewayProbe:
         async def _slow(*_: object, **__: object) -> None:
             await asyncio.sleep(100)
 
-        with patch(
-            "learning_platform.agents.llm.adapter.LLMFactory.create",
-            return_value=mock_llm,
+        with (
+            patch(
+                "learning_platform.agents.llm.adapter.LLMFactory.create",
+                return_value=mock_llm,
+            ),
+            patch.object(LLMGatewayProbe, "_probe", new=_slow),
         ):
-            with patch.object(LLMGatewayProbe, "_probe", new=_slow):
-                probe = LLMGatewayProbe()
-                result = await probe.is_available(settings, timeout=0.05)
+            probe = LLMGatewayProbe()
+            result = await probe.is_available(settings, timeout=0.05)
         assert result is False
 
     @pytest.mark.asyncio
@@ -64,13 +68,15 @@ class TestLLMGatewayProbe:
         async def _fail(*_: object, **__: object) -> None:
             raise ConnectionRefusedError("refused")
 
-        with patch(
-            "learning_platform.agents.llm.adapter.LLMFactory.create",
-            return_value=mock_llm,
+        with (
+            patch(
+                "learning_platform.agents.llm.adapter.LLMFactory.create",
+                return_value=mock_llm,
+            ),
+            patch.object(LLMGatewayProbe, "_probe", new=_fail),
         ):
-            with patch.object(LLMGatewayProbe, "_probe", new=_fail):
-                probe = LLMGatewayProbe()
-                result = await probe.is_available(settings, timeout=5.0)
+            probe = LLMGatewayProbe()
+            result = await probe.is_available(settings, timeout=5.0)
         assert result is False
 
     @pytest.mark.asyncio

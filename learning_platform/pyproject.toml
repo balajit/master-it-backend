@@ -25,6 +25,7 @@ dependencies = [
     "pymupdf>=1.28.0",
     "mcp[cli]>=2.0.0",
     "langgraph>=1.2.10",
+    "playwright>=1.62.0",
 ]
 
 [dependency-groups]

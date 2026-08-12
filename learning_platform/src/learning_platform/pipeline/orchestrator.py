@@ -30,6 +30,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
 from learning_platform.models.page_context import PageContext, build_page_contexts
@@ -58,6 +59,7 @@ if TYPE_CHECKING:
         LearningUnitBuilder,
         SemanticEnricher,
         StructuralNormalizer,
+        UrlToPdfSource,
     )
 
 _LOG = logging.getLogger(__name__)
@@ -113,6 +115,7 @@ class PipelineOrchestrator:
         event_bus: EventBus | None = None,
         plugin_registry: PluginRegistry | None = None,
         retry_policy: RetryPolicy | None = None,
+        url_source: UrlToPdfSource | None = None,
     ) -> None:
         self._parser = parser
         self._normalizer = normalizer
@@ -124,9 +127,26 @@ class PipelineOrchestrator:
         self._event_bus = event_bus or SimpleEventBus()
         self._plugin_registry = plugin_registry or PluginRegistry()
         self._retry_policy = retry_policy
+        self._url_source = url_source
+
+    @staticmethod
+    def _is_http_url(source: str) -> bool:
+        """Return True when *source* looks like an http(s) URL."""
+        parsed = urlparse(source)
+        return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+    def _resolve_source(self, source: str) -> str:
+        """Map a URL source to a local PDF path when a URL scraper is configured."""
+        if self._url_source is None or not self._is_http_url(source):
+            return source
+        return self._url_source.scrape_to_pdf(source)
 
     def run(self, source: str) -> PipelineResult:
         """Execute the full pipeline from source file to study plan.
+
+        ``source`` may be a local file path or, when a ``UrlToPdfSource`` is
+        configured, an http(s) URL. URL sources are scraped to a local PDF
+        before the parser stage runs.
 
         Uses page-based processing: after normalization, nodes are grouped
         by page into ``PageContext`` objects.  The enricher, unit builder,
@@ -143,7 +163,8 @@ class PipelineOrchestrator:
         pipeline_start = time.monotonic()
 
         try:
-            document = self._run_stage("parser", self._parser.parse, run_state, source)
+            parser_source = self._resolve_source(source)
+            document = self._run_stage("parser", self._parser.parse, run_state, parser_source)
 
             document = self._run_stage(
                 "normalizer", self._normalizer.normalize, run_state, document
@@ -308,8 +329,9 @@ class PipelineOrchestrator:
             pages: list[PageContext] = []
 
             if start_stage == "parser":
+                parser_source = await asyncio.to_thread(self._resolve_source, source)
                 document = await self._run_stage_async(
-                    "parser", self._parser.parse, run_state, source
+                    "parser", self._parser.parse, run_state, parser_source
                 )
 
                 document = await self._run_stage_async(
@@ -396,7 +418,8 @@ class PipelineOrchestrator:
                     raise ValueError("resume_document is required when start_stage=graph_builder")
                 if resume_units is None or resume_concepts is None:
                     raise ValueError(
-                        "resume_units and resume_concepts are required when start_stage=graph_builder"
+                        "resume_units and resume_concepts are required when "
+                        "start_stage=graph_builder"
                     )
 
                 document = resume_document
@@ -410,7 +433,8 @@ class PipelineOrchestrator:
                     )
                 if resume_units is None or resume_concepts is None or resume_graph is None:
                     raise ValueError(
-                        "resume_units, resume_concepts, and resume_graph are required when start_stage=sequence_builder"
+                        "resume_units, resume_concepts, and resume_graph are required when "
+                        "start_stage=sequence_builder"
                     )
 
                 document = resume_document
