@@ -8,8 +8,11 @@ from fastapi import HTTPException
 
 from app.schemas import ConvertRequest
 from app.scraper import (
+    _is_bad_href,
     _is_pdf_content,
+    _is_same_origin,
     _is_text_content,
+    _normalize_url,
     _render_body_html,
     check_url_reachable,
     url_to_filename,
@@ -116,6 +119,81 @@ class TestContentDetection:
 
     def test_html_page_is_not_pdf(self) -> None:
         assert _is_pdf_content("https://example.com/page", "text/html; charset=utf-8") is False
+
+
+class TestNormalizeUrl:
+    def test_strips_trailing_slash(self) -> None:
+        assert _normalize_url("https://example.com/docs/") == "https://example.com/docs"
+
+    def test_root_slash_collapses(self) -> None:
+        assert _normalize_url("https://example.com/") == "https://example.com"
+
+    def test_strips_query_and_fragment(self) -> None:
+        assert (
+            _normalize_url("https://example.com/docs/page?q=1#section")
+            == "https://example.com/docs/page"
+        )
+
+    def test_lowercases_scheme_and_host(self) -> None:
+        assert _normalize_url("HTTPS://Example.COM/Docs") == "https://example.com/Docs"
+
+    def test_equivalent_urls_collapse(self) -> None:
+        assert _normalize_url("https://example.com") == _normalize_url("https://example.com/")
+
+    def test_relative_url_without_base_returns_bare_path(self) -> None:
+        assert _normalize_url("/docs/page") == "/docs/page"
+
+    def test_relative_url_resolved_against_base(self) -> None:
+        assert (
+            _normalize_url("/docs/page", "https://example.com/guide")
+            == "https://example.com/docs/page"
+        )
+
+    def test_absolute_url_ignores_base(self) -> None:
+        assert (
+            _normalize_url("https://other.com/x", "https://example.com/guide")
+            == "https://other.com/x"
+        )
+
+
+class TestIsBadHref:
+    def test_empty_href(self) -> None:
+        assert _is_bad_href("") is True
+
+    def test_fragment(self) -> None:
+        assert _is_bad_href("#section") is True
+
+    def test_javascript(self) -> None:
+        assert _is_bad_href("javascript:void(0)") is True
+
+    def test_mailto(self) -> None:
+        assert _is_bad_href("mailto:test@example.com") is True
+
+    def test_tel(self) -> None:
+        assert _is_bad_href("tel:+1234567") is True
+
+    def test_normal_relative_href(self) -> None:
+        assert _is_bad_href("/docs/page") is False
+
+    def test_normal_absolute_href(self) -> None:
+        assert _is_bad_href("https://example.com/docs") is False
+
+
+class TestIsSameOrigin:
+    def test_matching_host(self) -> None:
+        assert _is_same_origin("https://example.com/docs", "https://example.com") is True
+
+    def test_attacker_lookalike_subdomain_rejected(self) -> None:
+        assert _is_same_origin("https://example.com.attacker.com/x", "https://example.com") is False
+
+    def test_prefix_host_rejected(self) -> None:
+        assert _is_same_origin("https://attacker-example.com/x", "https://example.com") is False
+
+    def test_different_host_rejected(self) -> None:
+        assert _is_same_origin("https://evil.com/x", "https://example.com") is False
+
+    def test_port_changes_netloc(self) -> None:
+        assert _is_same_origin("https://example.com:8080/x", "https://example.com") is False
 
 
 class TestRenderBodyHtml:

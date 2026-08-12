@@ -27,6 +27,7 @@ from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page, async_playwright
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 from pypdf import PdfReader, PdfWriter
+from pypdf.errors import PdfReadError
 from pypdf.generic import ArrayObject, DictionaryObject, NameObject
 
 _LOG = logging.getLogger(__name__)
@@ -36,23 +37,94 @@ OUTPUT_DIR = Path("created_pdfs")
 TREE_CACHE_FILE = OUTPUT_DIR / "universal_navigation_tree.json"
 
 SAFE_PRINT_CSS = """
-    /* Hide top-level structural elements only */
-    body > header, body > nav, body > footer, body > aside,
-    nav[aria-label], [role="banner"], [role="navigation"], [role="contentinfo"],
-    .AskDocs, iframe, button {
+    /* 1. Hide site chrome, sidebars, forms, and UI icons */
+    header, footer, nav, aside, 
+    [class*="sidebar"i], [class*="navigation"i], [class*="drawer"i],
+    [class*="newsletter"i], [class*="subscribe"i], [class*="share"i], [class*="related"i],
+    button, form, iframe {
         display: none !important;
     }
 
-    /* Force the main documentation body to render full width and unclipped */
-    main, article, [role="main"] {
+    /* 2. Reset page bounds and outer container widths (do NOT destroy internal flex/grid layout on general divs!) */
+    html, body {
+        background: #ffffff !important;
+        color: #111111 !important;
+        font-size: 14px !important;
+        line-height: 1.6 !important;
+        margin: 0 !important;
+        padding: 15px !important;
+        width: 100% !important;
+    }
+
+    /* Target root containers only to un-restrict page width */
+    main, article, section, body > div {
+        max-width: 100% !important;
+        width: auto !important;
+        margin: 0 !important;
+    }
+
+    /* 3. Keep inline SVGs and icons inline */
+    svg, img.icon, .icon svg, [class*="icon"i] {
+        display: inline-block !important;
+        vertical-align: middle !important;
+        margin: 0 4px !important;
+        max-width: 24px !important;
+        max-height: 24px !important;
+    }
+    
+    /* 4a. Container-level break prevention */
+    figure, .image-wrapper {
+        display: block !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+        margin: 15px auto !important;
+    }
+    
+    /* 4b. Standard article images & diagram dimensions */
+    img:not([class*="icon"i]) {
         display: block !important;
         visibility: visible !important;
-        width: 100% !important;
+        opacity: 1 !important;
         max-width: 100% !important;
-        margin: 0 !important;
-        padding: 10px !important;
-        position: static !important;
-        overflow: visible !important;
+        
+        /* Cap height to ~80% of A4 printable page */
+        max-height: 230mm !important; 
+        object-fit: contain !important;
+        
+        width: auto !important;
+        height: auto !important;
+        margin: 0 auto !important;
+        
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    /* 5. Prevent unwanted breaks inside header card blocks */
+    .header-content, [class*="header"i], [class*="meta"i], [class*="hero"i] {
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+    }
+
+    /* 6. Fluid tables and code blocks */
+    table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        page-break-inside: auto !important;
+    }
+
+    tr {
+        page-break-inside: avoid !important;
+        page-break-after: auto !important;
+    }
+
+    pre, code {
+        word-break: break-word !important;
+        white-space: pre-wrap !important;
+        max-width: 100% !important;
+    }
+
+    @page {
+        margin: 15mm;
     }
 """
 
@@ -82,6 +154,27 @@ def _write_tree_cache(tree: dict[str, Any]) -> None:
         json.dump(tree, f, indent=2)
 
 
+def _normalize_url(url: str, base_url: str | None = None) -> str:
+    """Normalize a URL for deduplication and cross-referencing."""
+    if base_url:
+        url = urljoin(base_url, url)
+    parsed = urlparse(url)
+    path = parsed.path.removesuffix("/")
+    if not parsed.netloc:
+        return path
+    return f"{parsed.scheme}://{parsed.netloc.lower()}{path}"
+
+
+def _is_bad_href(href: str) -> bool:
+    """Return True for hrefs that should never be navigated."""
+    return not href or href.startswith(("#", "javascript:", "mailto:", "tel:"))
+
+
+def _is_same_origin(url: str, base_url: str) -> bool:
+    """Return True when ``url``'s host matches ``base_url``'s host."""
+    return urlparse(url).netloc.lower() == urlparse(base_url).netloc.lower()
+
+
 # =====================================================================
 # PHASE 1: UNIVERSAL TREE DISCOVERY WITH LOGIN EXCLUSION
 # =====================================================================
@@ -99,14 +192,12 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
 
     # 1. Extract Top Header Navigation Tabs (Units)
     top_tabs: list[dict[str, str]] = await page.evaluate(
-        """
-        ({ baseDomain }) => {
+        r"""
+        ({ baseHost }) => {
             const headerNav = document.querySelector('header, nav[aria-label*="main"i], nav[class*="top"i], [role="banner"]');
             if (!headerNav) return [];
 
-            // General Regex for Non-Documentation / Account Links
-            const EXCLUDE_REGEX = /log\\s*in|sign\\s*in|sign\\s*up|console|dashboard|pricing|billing|settings|account|register|contact/i;
-
+            const EXCLUDE_REGEX = /log\s*in|sign\s*in|sign\s*up|console|dashboard|pricing|billing|settings|account|register|contact/i;
             const anchors = Array.from(headerNav.querySelectorAll('a[href]'));
 
             return anchors.map(a => {
@@ -115,14 +206,14 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
                 return { title, href };
             }).filter(item => {
                 if (!item.title || !item.href) return false;
+                if (EXCLUDE_REGEX.test(item.title) || EXCLUDE_REGEX.test(item.href)) return false;
+                if (/^(javascript|mailto|tel):/i.test(item.href)) return false;
+                if (item.href.startsWith('#')) return false;
 
-                // Exclude links matching account/auth patterns in URL or label text
-                if (EXCLUDE_REGEX.test(item.title) || EXCLUDE_REGEX.test(item.href)) {
-                    return false;
-                }
-
-                // Ensure link belongs to base domain
-                if (item.href.startsWith('http') && !item.href.includes(baseDomain)) {
+                try {
+                    const u = new URL(item.href, location.origin);
+                    if (u.host !== baseHost) return false;
+                } catch {
                     return false;
                 }
 
@@ -130,14 +221,13 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
             });
         }
         """,
-        {"baseDomain": base_domain},
+        {"baseHost": parsed_start.netloc},
     )
 
-    # Fallback if no valid documentation tabs remain in header
     if not top_tabs:
         top_tabs = [{"title": "Main Documentation", "href": start_url}]
 
-    tree: dict[str, Any] = {"units": []}
+    tree: dict[str, Any] = {"units": [], "start_url": start_url}
     visited_urls: set[str] = set()
 
     # 2. Visit each Top Tab to extract its unique sidebar structure
@@ -154,12 +244,10 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
             _LOG.warning("Skipping %s due to load issue: %s", tab_title, exc)
             continue
 
-        # Extract Sidebar Groups & Links using DOM positioning
         sidebar_groups: list[dict[str, Any]] = await page.evaluate(
-            """
-            ({ baseDomain }) => {
-                const EXCLUDE_REGEX = /log\\s*in|sign\\s*in|sign\\s*up|console|dashboard|pricing|billing|settings|account|register/i;
-
+            r"""
+            ({ baseHost }) => {
+                const EXCLUDE_REGEX = /log\s*in|sign\s*in|sign\s*up|console|dashboard|pricing|billing|settings|account|register/i;
                 const sidebar = document.querySelector('aside, nav[aria-label*="sidebar"i], nav[class*="sidebar"i], [class*="sidebar"i], [class*="drawer"i]');
                 if (!sidebar) return [];
 
@@ -167,25 +255,55 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
                 const headers = Array.from(sidebar.querySelectorAll('h2, h3, h4, h5, [class*="group"i] > *:first-child, [class*="header"i], [class*="title"i]'));
 
                 if (headers.length > 0) {
-                    headers.forEach(header => {
+                    for (let i = 0; i < headers.length; i++) {
+                        const header = headers[i];
                         const title = header.innerText.trim();
-                        if (!title || EXCLUDE_REGEX.test(title)) return;
+                        if (!title || EXCLUDE_REGEX.test(title)) continue;
 
-                        const container = header.closest('div, section, ul, li') || header.parentElement;
-                        const links = Array.from(container.querySelectorAll('a[href]'));
+                        let container = header.parentElement;
+                        const nextHeader = headers[i + 1] || null;
+                        const candidates = [];
+                        let el = header.nextElementSibling;
+                        while (el && el !== nextHeader && !el.contains(nextHeader)) {
+                            if (el.matches('ul, ol, div, section')) {
+                                candidates.push(el);
+                            }
+                            el = el.nextElementSibling;
+                        }
+                        if (container) {
+                            const childLists = Array.from(container.querySelectorAll('ul, ol'));
+                            for (const list of childLists) {
+                                if (!nextHeader || (!list.contains(nextHeader) && header.compareDocumentPosition(nextHeader) & Node.DOCUMENT_POSITION_FOLLOWING)) {
+                                    if (list.compareDocumentPosition(header) & Node.DOCUMENT_POSITION_PRECEDING) {
+                                        candidates.push(list);
+                                    }
+                                }
+                            }
+                        }
 
-                        const items = links.map(a => ({
-                            title: a.innerText.trim(),
-                            href: a.getAttribute('href') || ''
-                        })).filter(i => i.title && i.href && !EXCLUDE_REGEX.test(i.title) && !EXCLUDE_REGEX.test(i.href));
+                        const seen = new Set();
+                        const items = [];
+                        for (const c of candidates) {
+                            const links = Array.from(c.querySelectorAll('a[href]'));
+                            for (const a of links) {
+                                const href = a.getAttribute('href') || '';
+                                if (/^(#|javascript:|mailto:|tel:)/.test(href)) continue;
+                                const key = href + '|' + a.innerText.trim();
+                                if (seen.has(key)) continue;
+                                seen.add(key);
+                                items.push({
+                                    title: a.innerText.trim(),
+                                    href: href
+                                });
+                            }
+                        }
 
                         if (items.length > 0) {
                             results.push({ group_title: title, items });
                         }
-                    });
+                    }
                 }
 
-                // Fallback: Gather all sidebar links if no section headings exist
                 if (results.length === 0) {
                     const allLinks = Array.from(sidebar.querySelectorAll('a[href]'));
                     results.push({
@@ -193,17 +311,27 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
                         items: allLinks.map(a => ({
                             title: a.innerText.trim(),
                             href: a.getAttribute('href') || ''
-                        })).filter(i => i.title && i.href && !EXCLUDE_REGEX.test(i.title) && !EXCLUDE_REGEX.test(i.href))
+                        })).filter(i => i.title && i.href && !EXCLUDE_REGEX.test(i.title) && !EXCLUDE_REGEX.test(i.href) && !/^(#|javascript:|mailto:|tel:)/.test(i.href))
                     });
                 }
 
                 return results;
             }
             """,
-            {"baseDomain": base_domain},
+            {"baseHost": parsed_start.netloc},
         )
 
         unit_entry: dict[str, Any] = {"unit_title": f"Unit: {tab_title}", "groups": []}
+
+        tab_norm = _normalize_url(target_url)
+        if _is_same_origin(target_url, base_domain) and tab_norm not in visited_urls:
+            visited_urls.add(tab_norm)
+            unit_entry["groups"].append(
+                {
+                    "group_title": tab_title or "Overview",
+                    "pages": [{"title": tab_title or "Overview", "url": target_url}],
+                }
+            )
 
         for group in sidebar_groups:
             group_title: str = group["group_title"]
@@ -211,14 +339,14 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
 
             for item in group["items"]:
                 href: str = item["href"]
-                if href.startswith(("#", "javascript:", "mailto:")):
+                if _is_bad_href(href):
                     continue
 
                 full_url: str = urljoin(base_domain, href).split("#")[0]
+                norm_url = _normalize_url(full_url)
 
-                # Scope & Duplicate Check
-                if base_domain in full_url and full_url not in visited_urls:
-                    visited_urls.add(full_url)
+                if _is_same_origin(full_url, base_domain) and norm_url not in visited_urls:
+                    visited_urls.add(norm_url)
                     group_pages.append({"title": item["title"], "url": full_url})
 
             if group_pages:
@@ -227,10 +355,25 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
         if unit_entry["groups"]:
             tree["units"].append(unit_entry)
 
-    # Cache structured navigation tree
     await asyncio.to_thread(_write_tree_cache, tree)
 
-    _LOG.info("Discovery complete: mapped %d documentation pages", len(visited_urls))
+    total_pages = sum(len(group["pages"]) for unit in tree["units"] for group in unit["groups"])
+    _LOG.info("Discovery complete: mapped %d documentation pages", total_pages)
+
+    if total_pages == 0:
+        _LOG.warning("No documentation pages discovered; falling back to start URL only")
+        tree["units"].append(
+            {
+                "unit_title": "Unit: Main Documentation",
+                "groups": [
+                    {
+                        "group_title": "Overview",
+                        "pages": [{"title": "Overview", "url": _normalize_url(start_url)}],
+                    }
+                ],
+            }
+        )
+
     return tree
 
 
@@ -240,7 +383,6 @@ async def discover_universal_structure(page: Page, start_url: str) -> dict[str, 
 
 
 def _is_text_content(url: str, content_type: str) -> bool:
-    """Return True for raw markdown/text URLs (by content-type or extension)."""
     return (
         "text/markdown" in content_type
         or "text/plain" in content_type
@@ -249,19 +391,21 @@ def _is_text_content(url: str, content_type: str) -> bool:
 
 
 def _is_pdf_content(url: str, content_type: str) -> bool:
-    """Return True for binary PDF URLs (by content-type or extension)."""
     return "application/pdf" in content_type or url.endswith(".pdf")
 
 
 async def _fetch_text(url: str) -> str:
-    """Download a raw text/markdown resource as a string."""
     async with httpx.AsyncClient(follow_redirects=True, timeout=15.0) as client:
         text_resp = await client.get(url)
+        if text_resp.status_code >= 400:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Text resource returned HTTP {text_resp.status_code}: {url}",
+            )
         return text_resp.text
 
 
 def _render_body_html(raw_text: str, content_type: str, url: str) -> str:
-    """Convert raw markdown/plain text to body HTML for embedding."""
     if url.endswith(".md") or "markdown" in content_type:
         return markdown.markdown(raw_text, extensions=["fenced_code", "tables"])
     return (
@@ -270,14 +414,17 @@ def _render_body_html(raw_text: str, content_type: str, url: str) -> str:
 
 
 def _wrap_in_styled_page(body_html: str) -> str:
-    """Wrap body HTML in a standalone styled document."""
     return STYLED_PAGE_TEMPLATE.format(body_html=body_html)
 
 
 async def _download_pdf(url: str, output_path: Path) -> None:
-    """Download a binary PDF attachment directly to disk."""
     async with httpx.AsyncClient(follow_redirects=True, timeout=20.0) as client:
         pdf_resp = await client.get(url)
+        if pdf_resp.status_code >= 400:
+            raise HTTPException(
+                status_code=502,
+                detail=f"PDF resource returned HTTP {pdf_resp.status_code}: {url}",
+            )
         await asyncio.to_thread(output_path.write_bytes, pdf_resp.content)
 
 
@@ -286,14 +433,9 @@ async def convert_url_to_pdf(
 ) -> Path | None:
     """Render a URL to a PDF, handling markdown/text files, binary PDF
     attachments, and standard HTML web pages.
-
-    ``walk_child_pages`` selects the load strategy for HTML pages (the page
-    chrome is stripped in both modes):
-
-    - ``True`` (docs walk): wait for the semantic main article container.
-    - ``False`` (single page): wait for the page to settle without assuming a
-      semantic main container.
     """
+    output_dir.mkdir(parents=True, exist_ok=True)
+
     parsed_path: str = urlparse(url).path
     filename: str = re.sub(r"[^a-zA-Z0-9_]", "_", parsed_path.strip("/")) or "index"
     output_path: Path = output_dir / f"{filename}.pdf"
@@ -321,6 +463,8 @@ async def convert_url_to_pdf(
             _LOG.info("Detected binary PDF attachment. Downloading directly: %s", url)
             await _download_pdf(url, output_path)
             return output_path
+    except HTTPException:
+        raise
     except httpx.RequestError as exc:
         _LOG.warning("Direct download failed for %s, falling back to browser load: %s", url, exc)
 
@@ -328,37 +472,140 @@ async def convert_url_to_pdf(
     try:
         _LOG.info("Printing: %s", url)
 
-        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        await page.goto(url, wait_until="domcontentloaded", timeout=15000)
 
         if walk_child_pages:
-            # Wait explicitly for main documentation article container to exist
             try:
-                await page.wait_for_selector("main, article, [role='main']", timeout=10000)
+                await page.wait_for_selector("main, article, [role='main']", timeout=5000)
             except PlaywrightTimeoutError:
-                # Fallback if page doesn't use semantic main tags
-                await page.wait_for_load_state("networkidle", timeout=10000)
+                pass
         else:
-            # Single-page capture: wait for the page to settle without assuming
-            # a semantic main container. Tolerate pages that never reach
-            # networkidle (long-polling, streaming, etc.).
             try:
-                await page.wait_for_load_state("networkidle", timeout=10000)
+                await page.wait_for_load_state("networkidle", timeout=5000)
             except PlaywrightTimeoutError:
                 _LOG.debug("Page did not reach networkidle, proceeding anyway: %s", url)
 
-        # Allow client-side rendering / web fonts to settle
-        await page.wait_for_timeout(1500)
+        await page.wait_for_timeout(500)
 
-        # Strip page chrome (header/nav/footer/sidebar) in both modes
+        # 🟢 CAP AUTO-SCROLL TO PREVENT INFINITE LOOPS (Max 10 steps / ~1s)
+        await page.evaluate(r"""
+            async () => {
+                await new Promise((resolve) => {
+                    let totalDistance = 0;
+                    let count = 0;
+                    const distance = 600;
+                    const maxSteps = 10;
+                    const timer = setInterval(() => {
+                        const scrollHeight = document.body.scrollHeight;
+                        window.scrollBy(0, distance);
+                        totalDistance += distance;
+                        count++;
+
+                        if (totalDistance >= scrollHeight || count >= maxSteps) {
+                            clearInterval(timer);
+                            window.scrollTo(0, 0);
+                            resolve();
+                        }
+                    }, 80);
+                });
+            }
+        """)
+
+        # 🟢 SAFETY RACE FOR IMAGE DECODING (Max 3s wait)
+        await page.evaluate(r"""
+            async () => {
+                const mainContent = document.querySelector('main, article, [role="main"]') || document.body;
+                const images = Array.from(mainContent.querySelectorAll('img'));
+                const imgPromises = images.map(img => {
+                    if (img.complete && img.naturalWidth !== 0) return Promise.resolve();
+                    return new Promise(resolve => {
+                        img.addEventListener('load', resolve, { once: true });
+                        img.addEventListener('error', resolve, { once: true });
+                    });
+                });
+                const timeout = new Promise(resolve => setTimeout(resolve, 3000));
+                await Promise.race([Promise.all(imgPromises), timeout]);
+            }
+        """)
+
+        # 🟢 EXPAND ACCORDION CARDS & DETAILS
+        await page.evaluate(r"""
+            () => {
+                const mainContent = document.querySelector('main, article, [role="main"]') || document.body;
+                mainContent.querySelectorAll('details').forEach(el => el.open = true);
+
+                const toggles = Array.from(mainContent.querySelectorAll('[aria-expanded="false"]'));
+                toggles.forEach(btn => {
+                    const isNavToggle = btn.closest('header, nav, [role="navigation"], [class*="menu"i], [class*="drawer"i]');
+                    const ariaLabel = (btn.getAttribute('aria-label') || '').toLowerCase();
+                    const controls = (btn.getAttribute('aria-controls') || '').toLowerCase();
+
+                    if (!isNavToggle && !ariaLabel.includes('menu') && !controls.includes('nav')) {
+                        try { btn.click(); } catch (e) {}
+                    }
+                });
+            }
+        """)
+
+        # 🟢 REMOVE LAYOUT SIDEBARS & ISOLATE MAIN CONTENT FLOW
+        await page.evaluate(r"""
+            () => {
+                const article = document.querySelector('article, main, [role="main"]');
+                if (article) {
+                    // Remove inline max-width and grid/flex styles that lock width
+                    article.removeAttribute('style');
+
+                    // Un-hide details accordion tags
+                    article.querySelectorAll('details').forEach(el => el.open = true);
+                }
+            }
+        """)
+
+        # 1. Un-lazy images and hydrate source attributes
+        await page.evaluate(
+            r"""
+            async () => {
+                const imgs = Array.from(document.querySelectorAll('img, picture source'));
+                imgs.forEach(img => {
+                    if (img.dataset.src) img.src = img.dataset.src;
+                    if (img.dataset.srcset) img.srcset = img.dataset.srcset;
+                    img.removeAttribute('loading');
+                });
+
+                // Wait for natural image loads
+                await Promise.all(Array.from(document.images).map(img => {
+                    if (img.complete) return Promise.resolve();
+                    return new Promise(resolve => {
+                        img.onload = resolve;
+                        img.onerror = resolve;
+                    });
+                }));
+            }
+            """
+        )
+
+        # 2. Scroll to bottom and back to trigger observer scripts
+        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        await page.wait_for_timeout(500)
+        await page.evaluate("window.scrollTo(0, 0)")
+        await page.wait_for_timeout(300)
+
+        # 3. Inject CSS and print PDF
         await page.add_style_tag(content=SAFE_PRINT_CSS)
-
-        # Generate PDF with layout background
         await page.pdf(
             path=output_path,
             format="A4",
             print_background=True,
-            margin=PDF_MARGIN,
+            margin={"top": "0mm", "bottom": "0mm", "left": "0mm", "right": "0mm"},
         )
+
+
+        # await page.pdf(
+        #     path=output_path,
+        #     format="A4",
+        #     print_background=True,
+        #     margin=PDF_MARGIN,
+        # )
         return output_path
 
     except PlaywrightError as exc:
@@ -372,14 +619,19 @@ async def convert_url_to_pdf(
 
 
 def merge_tree_to_book(tree: dict[str, Any], output_filename: Path) -> bytes:
-    """Merge per-page PDFs into a single book with a nested outline.
-
-    External web links pointing at pages already inside the book are rewritten
-    into internal PDF ``/GoTo`` destinations.
-    """
+    """Merge per-page PDFs into a single book with a nested outline."""
     _LOG.info("Merging PDFs into structured book: %s", output_filename)
-    merger = PdfWriter()
 
+    base_url: str = str(tree.get("start_url", "")) or ""
+
+    total_pages = sum(len(group["pages"]) for unit in tree["units"] for group in unit["groups"])
+    if total_pages == 0:
+        raise HTTPException(
+            status_code=500,
+            detail="No pages were available to merge into a PDF book.",
+        )
+
+    merger = PdfWriter()
     url_to_page_map: dict[str, int] = {}
     current_page_idx: int = 0
 
@@ -401,7 +653,7 @@ def merge_tree_to_book(tree: dict[str, Any], output_filename: Path) -> bytes:
                 pdf_path = page_item.get("pdf_path")
 
                 if pdf_path and Path(pdf_path).exists():
-                    url_to_page_map[url] = current_page_idx
+                    url_to_page_map[_normalize_url(url)] = current_page_idx
                     merger.append(str(pdf_path))
 
                     merger.add_outline_item(
@@ -416,7 +668,6 @@ def merge_tree_to_book(tree: dict[str, Any], output_filename: Path) -> bytes:
     merger.write(output_filename)
     merger.close()
 
-    # Post-process: Convert external Web URLs to internal PDF page jumps
     _LOG.info("Rewriting inline web links to internal PDF bookmarks...")
     reader = PdfReader(output_filename)
     writer = PdfWriter()
@@ -425,26 +676,43 @@ def merge_tree_to_book(tree: dict[str, Any], output_filename: Path) -> bytes:
         writer.add_page(pdf_page)
 
     for pdf_page in writer.pages:
-        if "/Annots" in pdf_page:
-            for annot_ref in pdf_page["/Annots"]:
-                annot = annot_ref.get_object()
-                if annot.get("/Subtype") == "/Link":
-                    action = annot.get("/A")
-                    if action and action.get("/S") == "/URI":
-                        target_url: str = action.get("/URI", "").split("#")[0]
-                        if target_url in url_to_page_map:
-                            target_page_ref = writer.pages[
-                                url_to_page_map[target_url]
-                            ].indirect_reference
+        annots = pdf_page.get("/Annots")
+        if not annots:
+            continue
+        annots_array = annots.get_object() if hasattr(annots, "get_object") else annots
+        if not annots_array:
+            continue
+        for annot_ref in annots_array:
+            try:
+                annot = annot_ref.get_object() if hasattr(annot_ref, "get_object") else annot_ref
+                if not annot or annot.get("/Subtype") != "/Link":
+                    continue
+                action = annot.get("/A")
+                if not action or action.get("/S") != "/URI":
+                    continue
+                target_url: str = str(action.get("/URI", "")).split("#")[0]
+                norm_target = _normalize_url(target_url, base_url or None)
+                if norm_target in url_to_page_map:
+                    target_page_ref = writer.pages[url_to_page_map[norm_target]].indirect_reference
 
-                            dest = ArrayObject([target_page_ref, NameObject("/Fit")])
-                            goto_action = DictionaryObject(
-                                {
-                                    NameObject("/S"): NameObject("/GoTo"),
-                                    NameObject("/D"): dest,
-                                }
-                            )
-                            annot[NameObject("/A")] = goto_action
+                    dest = ArrayObject([target_page_ref, NameObject("/Fit")])
+                    goto_action = DictionaryObject(
+                        {
+                            NameObject("/S"): NameObject("/GoTo"),
+                            NameObject("/D"): dest,
+                        }
+                    )
+                    annot[NameObject("/A")] = goto_action
+            except (
+                PdfReadError,
+                AttributeError,
+                IndexError,
+                KeyError,
+                TypeError,
+                ValueError,
+            ) as exc:
+                _LOG.debug("Skipping annotation rewrite on a page: %s", exc)
+                continue
 
     with open(output_filename, "wb") as f:
         writer.write(f)
@@ -462,15 +730,7 @@ def merge_tree_to_book(tree: dict[str, Any], output_filename: Path) -> bytes:
 
 
 async def scrape_url_to_pdf_bytes(url: str, walk_child_pages: bool = True) -> bytes:
-    """Scrape a URL and return PDF bytes.
-
-    When ``walk_child_pages`` is True, linked documentation pages are
-    discovered, each rendered to its own PDF inside the processing directory
-    ``created_pdfs/``, and merged into a single book with a nested outline.
-
-    When False, only the requested page is rendered (and saved under
-    ``created_pdfs/``); its bytes are returned directly.
-    """
+    """Scrape a URL and return PDF bytes with parallelized page conversion."""
     try:
         async with async_playwright() as p:
             browser = await p.chromium.launch(headless=True, args=["--ignore-certificate-errors"])
@@ -491,19 +751,45 @@ async def scrape_url_to_pdf_bytes(url: str, walk_child_pages: bool = True) -> by
                 # PHASE 1: DISCOVER SITE TREE
                 tree = await discover_universal_structure(page, url)
 
-                # PHASE 2: PRINT PAGES TO PDF
-                page_count: int = sum(
-                    len(group["pages"]) for unit in tree["units"] for group in unit["groups"]
-                )
-                _LOG.info("Phase 2: converting %d documentation pages to PDF", page_count)
-                for unit in tree["units"]:
-                    for group in unit["groups"]:
-                        for page_item in group["pages"]:
+                # PHASE 2: PARALLEL PRINTING TO PDF
+                all_page_items = [
+                    page_item
+                    for unit in tree["units"]
+                    for group in unit["groups"]
+                    for page_item in group["pages"]
+                ]
+                page_count = len(all_page_items)
+                _LOG.info("Phase 2: converting %d documentation pages to PDF in parallel", page_count)
+
+                # Concurrency lock (4 parallel pages)
+                semaphore = asyncio.Semaphore(4)
+
+                async def process_page(item: dict[str, Any]) -> bool:
+                    async with semaphore:
+                        context_page = await browser.new_page()
+                        try:
                             pdf_path = await convert_url_to_pdf(
-                                page, page_item["url"], OUTPUT_DIR, walk_child_pages=True
+                                context_page, item["url"], OUTPUT_DIR, walk_child_pages=True
                             )
                             if pdf_path:
-                                page_item["pdf_path"] = str(pdf_path)
+                                item["pdf_path"] = str(pdf_path)
+                                return True
+                            return False
+                        finally:
+                            await context_page.close()
+
+                results = await asyncio.gather(*(process_page(item) for item in all_page_items))
+                successful = sum(1 for r in results if r)
+
+                if successful == 0:
+                    raise HTTPException(
+                        status_code=500,
+                        detail="All page conversions failed; no PDF could be generated.",
+                    )
+
+                _LOG.info(
+                    "Phase 2 complete: %d/%d pages rendered successfully", successful, page_count
+                )
             finally:
                 await browser.close()
 
@@ -537,26 +823,11 @@ async def scrape_url_to_pdf_bytes(url: str, walk_child_pages: bool = True) -> by
 
 
 def url_to_filename(url: str) -> str:
-    """Derive a safe PDF filename from a URL.
-
-    Strips scheme, query string, and fragment. Replaces non-alphanumeric
-    characters with underscores, collapses consecutive underscores, and
-    truncates the stem to 100 characters before appending ``.pdf``.
-
-    Examples::
-        https://example.com/path/to/page?q=1  →  example_com_path_to_page.pdf
-        https://docs.python.org/3/library/re.html  →  docs_python_org_3_library_re.pdf
-    """
     parsed = urlparse(url)
-    # netloc + path, no scheme/query/fragment
     raw = f"{parsed.netloc}{parsed.path}"
-    # Replace non-alphanumeric chars with _
     slug = re.sub(r"[^a-zA-Z0-9]", "_", raw)
-    # Collapse consecutive underscores
     slug = re.sub(r"_+", "_", slug)
-    # Strip leading/trailing underscores
     slug = slug.strip("_")
-    # Truncate stem to 100 chars
     if len(slug) > 100:
         slug = slug[:100].rstrip("_")
     return f"{slug}.pdf" if slug else "document.pdf"
@@ -566,16 +837,6 @@ def url_to_filename(url: str) -> str:
 
 
 async def check_url_reachable(url: str) -> None:
-    """Verify the URL scheme is http/https and the host is reachable.
-
-    Only blocks on network-level failures (DNS, TCP, timeout). HTTP status
-    codes from the server (including redirects, auth walls, etc.) are NOT
-    treated as errors — Playwright will handle the actual page load.
-
-    Raises:
-        HTTPException 400: if the scheme is not http/https.
-        HTTPException 400: if a network-level error prevents reaching the host.
-    """
     parsed = urlparse(url)
     if parsed.scheme not in {"http", "https"}:
         raise HTTPException(
@@ -585,9 +846,6 @@ async def check_url_reachable(url: str) -> None:
 
     try:
         async with httpx.AsyncClient(follow_redirects=True, timeout=5.0) as client:
-            # We only care that the host is reachable — ignore any HTTP status.
-            # Auth walls (302, 401, 403) are intentionally not blocked here;
-            # Playwright will render whatever the server returns.
             await client.head(url)
     except httpx.TimeoutException:
         raise HTTPException(

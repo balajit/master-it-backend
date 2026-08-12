@@ -20,6 +20,7 @@ to be called only by the main application over the internal Docker network
 from __future__ import annotations
 
 import logging
+import sys
 
 from fastapi import FastAPI
 from fastapi.responses import Response
@@ -27,7 +28,13 @@ from fastapi.responses import Response
 from app.schemas import ConvertRequest
 from app.scraper import check_url_reachable, scrape_url_to_pdf_bytes, url_to_filename
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    handlers=[
+        logging.StreamHandler(sys.stdout) # Route logs directly to stdout
+    ]
+)
 _LOG = logging.getLogger(__name__)
 
 app = FastAPI(
