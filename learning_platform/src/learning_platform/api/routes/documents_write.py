@@ -22,7 +22,7 @@ from learning_platform.pipeline.orchestrator import PipelineOrchestrator
 from learning_platform.security import InvalidPathError, sanitize_filename
 from learning_platform.service import LearningPlatformService, get_service
 
-from .documents_common import (
+from learning_platform.api.routes.documents_common import (
     authorize_persisted_document_owner,
     authorize_upload_owner,
     copy_upload_file,

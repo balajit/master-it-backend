@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import uuid
 
 from sqlalchemy import DateTime, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -21,10 +22,10 @@ class AgentLessonProgressRow(Base):
         UniqueConstraint("agent_process_id", "lesson_id", name="uq_agent_lesson_progress"),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    agent_process_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    lesson_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_process_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     # pending | completed | failed
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     missing_agents: Mapped[str | None] = mapped_column(Text, nullable=True)  # JSON list

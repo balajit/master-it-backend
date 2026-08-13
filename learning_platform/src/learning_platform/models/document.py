@@ -813,21 +813,57 @@ class CanonicalDocument(BaseModel):
     node_map: dict[UUID, DocumentNode] = Field(default_factory=dict)
 
     def rebuild_index(self) -> None:
-        """Rebuild ``node_map`` and ``self.nodes`` from the tree rooted at
-        the first entry in ``nodes`` (assumed to be the root).
+        """Rebuild node_map, reconstruct parent-child references, and re-index.
 
-        This must be called after any mutation of the tree structure.
+        This method supports both:
+        1. Fully nested trees (where node.children are populated).
+        2. Flat node lists linked only by node.parent_id pointers.
         """
-        self.node_map.clear()
-        if self.nodes:
-            root = self.nodes[0]
-            self.nodes.clear()
-            self._collect_nodes(root, self.nodes)
+        if not self.nodes:
+            self.node_map.clear()
+            return
+
+        # Step 1: Rebuild node_map lookup table
+        self.node_map = {node.id: node for node in self.nodes}
+
+        # Step 2: Ensure bidirectional integrity (reconstruct children from parent_id pointers)
+        # Clear existing children to prevent duplicate appends on rebuild
         for node in self.nodes:
-            self.node_map[node.id] = node
+            node.children.clear()
+
+        # Step 3: Attach children back to their parent nodes
+        for node in self.nodes:
+            if node.parent_id and node.parent_id in self.node_map:
+                parent = self.node_map[node.parent_id]
+                parent.children.append(node)
+
+        # Step 4: Re-order self.nodes via pre-order traversal starting from root(s)
+        root_nodes = [node for node in self.nodes if node.parent_id is None]
+        ordered_nodes: list[DocumentNode] = []
+        for root in root_nodes:
+            self._collect_nodes(root, ordered_nodes)
+
+        # If orphan nodes exist (invalid parent_id), retain them at the end
+        if len(ordered_nodes) < len(self.nodes):
+            visited_ids = {node.id for node in ordered_nodes}
+            for node in self.nodes:
+                if node.id not in visited_ids:
+                    ordered_nodes.append(node)
+
+        self.nodes = ordered_nodes
+
+    def add_node(self, node: DocumentNode, parent_id: UUID | None = None) -> None:
+        """Helper to add a node and maintain parent-child linkage automatically."""
+        if parent_id:
+            node.parent_id = parent_id
+            if parent_id in self.node_map:
+                self.node_map[parent_id].children.append(node)
+
+        self.nodes.append(node)
+        self.node_map[node.id] = node
 
     def get_node(self, node_id: UUID) -> DocumentNode | None:
-        """Look up a node by UUID. Returns ``None`` if not found."""
+        """Look up a node by UUID. Returns None if not found."""
         return self.node_map.get(node_id)
 
     def children_of(self, node_id: UUID) -> list[DocumentNode]:
@@ -835,20 +871,31 @@ class CanonicalDocument(BaseModel):
         node = self.get_node(node_id)
         if node is None:
             return []
-        return [self.get_node(child.id) for child in node.children if child.id in self.node_map]
+        return node.children
 
     def parent_of(self, node_id: UUID) -> DocumentNode | None:
-        """Return the parent of a given node, or ``None``."""
+        """Return the parent of a given node, or None."""
         node = self.get_node(node_id)
         if node is None or node.parent_id is None:
             return None
         return self.get_node(node.parent_id)
 
     def _collect_nodes(self, node: DocumentNode, accumulator: list[DocumentNode]) -> None:
-        """Recursively collect all nodes in pre-order into *accumulator*."""
+        """Recursively collect all nodes in pre-order into accumulator."""
         accumulator.append(node)
         for child in node.children:
             self._collect_nodes(child, accumulator)
+
+#old method for reference
+
+    # def children_of(self, node_id: UUID) -> list[DocumentNode]:
+    #     """Return the children of a given node, or an empty list."""
+    #     node = self.get_node(node_id)
+    #     if node is None:
+    #         return []
+    #     return [self.get_node(child.id) for child in node.children if child.id in self.node_map]
+
+
 
     def to_string(self) -> str:
         """Return a string representation of the document, including all nodes."""

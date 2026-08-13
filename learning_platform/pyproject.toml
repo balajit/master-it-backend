@@ -26,6 +26,8 @@ dependencies = [
     "mcp[cli]>=2.0.0",
     "langgraph>=1.2.10",
     "playwright>=1.62.0",
+    "fastmcp>=2.14.1",
+    "hvac>=2.4.0",
 ]
 
 [dependency-groups]
@@ -41,10 +43,18 @@ dev = [
 [tool.ruff]
 target-version = "py312"
 line-length = 99
+src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "UP", "B", "A", "SIM", "TCH"]
-ignore = ["UP047", "UP017", "B008", "E741", "TC001", "TC002", "TC003"]
+select = ["E", "F", "I", "N", "UP", "B", "A", "SIM", "TCH","TID"]
+ignore = ["UP047", "UP017", "B008", "E741"] 
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"learning_platform".msg = "Import directly from the concrete leaf .py module."
+"learning_platform.*".msg = "Import directly from the concrete leaf .py module."
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["N806"]

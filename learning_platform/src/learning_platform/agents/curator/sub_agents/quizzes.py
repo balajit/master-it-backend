@@ -124,7 +124,7 @@ class QuizzesAgent:
         lesson_title: str,
         lesson_text: str,
         document_id: UUID,
-        agent_process_id: int,
+        agent_process_id: UUID,
         session: AsyncSession,
     ) -> list[QuizQuestion]:
         """Generate MCQ questions for a lesson. Raises on LLM failure."""
@@ -140,14 +140,14 @@ class QuizzesAgent:
 
         completion_repo = AgentLessonCompletionRepository(session)
         output_repo = AgentPipelineOutputRepository(session)
-        lesson_id_str = str(lesson_id)
-        document_id_str = str(document_id)
+        lesson_id_value = str(lesson_id)
+        document_id_value = str(document_id)
 
-        if await completion_repo.has_completed(agent_process_id, lesson_id_str, AGENT_TYPE):
+        if await completion_repo.has_completed(agent_process_id, lesson_id_value, AGENT_TYPE):
             _LOG.info("QuizzesAgent: already completed lesson %s, skipping", lesson_id)
             return []
 
-        await output_repo.delete_quiz_questions_for_lesson(document_id_str, lesson_id_str)
+        await output_repo.delete_quiz_questions_for_lesson(document_id_value, lesson_id_value)
 
         user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
         messages = [SystemMessage(content=SYSTEM_PROMPT), HumanMessage(content=user_prompt)]
@@ -167,8 +167,8 @@ class QuizzesAgent:
             if q is not None:
                 rows.append(
                     QuizQuestionRow(
-                        document_id=document_id_str,
-                        lesson_id=lesson_id_str,
+                        document_id=document_id_value,
+                        lesson_id=lesson_id_value,
                         question=q.question,
                         choices=json.dumps(q.choices),
                         correct_index=q.correct_index,
@@ -182,7 +182,7 @@ class QuizzesAgent:
             await session.flush()
 
         await completion_repo.mark_done(
-            agent_process_id, document_id_str, lesson_id_str, AGENT_TYPE
+            agent_process_id, document_id_value, lesson_id_value, AGENT_TYPE
         )
         _LOG.info("QuizzesAgent: generated %d question(s) for lesson %s", len(items), lesson_id)
         return items

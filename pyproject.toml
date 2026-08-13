@@ -23,6 +23,7 @@ dependencies = [
     "opentelemetry-sdk>=1.44.0",
     "playwright>=1.62.0",
     "portalocker>=3.2.0",
+    "psycopg2-binary>=2.9.12",
     "pydantic>=2.13.4",
     "pyjwt>=2.13.0",
     "pymupdf>=1.28.0",

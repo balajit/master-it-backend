@@ -12,7 +12,7 @@ from learning_platform.models.document import (
     Paragraph,
 )
 
-from ._helpers import plain_text
+from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _CALLOUT_PATTERN = re.compile(
     r"(?:Note|Tip|Warning|Caution|Important|Remember|Info|Danger"

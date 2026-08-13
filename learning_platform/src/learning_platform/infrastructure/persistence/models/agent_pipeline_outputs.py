@@ -7,6 +7,7 @@ a dedicated ``lp_`` prefixed table.
 from __future__ import annotations
 
 from datetime import datetime
+import uuid
 
 from sqlalchemy import DateTime, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -19,9 +20,9 @@ class KeywordRow(Base):
 
     __tablename__ = "lp_keywords"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    lesson_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     term: Mapped[str] = mapped_column(Text, nullable=False)
     definition: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -32,9 +33,9 @@ class SummaryRow(Base):
 
     __tablename__ = "lp_summaries"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    lesson_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
@@ -48,9 +49,9 @@ class QuizQuestionRow(Base):
 
     __tablename__ = "lp_quiz_questions"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    lesson_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     choices: Mapped[str] = mapped_column(Text, nullable=False)  # JSON array
     correct_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -66,9 +67,9 @@ class PracticeQuestionRow(Base):
 
     __tablename__ = "lp_practice_questions"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    lesson_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     question: Mapped[str] = mapped_column(Text, nullable=False)
     choices: Mapped[str] = mapped_column(Text, nullable=False)  # JSON array
     correct_index: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -84,9 +85,9 @@ class AgentFlashcardRow(Base):
 
     __tablename__ = "lp_agent_flashcards"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    lesson_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     front: Mapped[str] = mapped_column(Text, nullable=False)
     back: Mapped[str] = mapped_column(Text, nullable=False)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="agent")

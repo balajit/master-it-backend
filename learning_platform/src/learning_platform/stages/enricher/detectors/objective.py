@@ -7,7 +7,7 @@ import re
 from learning_platform.models.annotation import ObjectiveAnnotation
 from learning_platform.models.document import CanonicalDocument
 
-from ._helpers import find_pattern
+from learning_platform.stages.enricher.detectors._helpers import find_pattern
 
 _OBJECTIVE_PATTERN = re.compile(
     r"(?:Learning Objective|Objective|Outcome|After completing|By the end"

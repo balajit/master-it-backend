@@ -48,7 +48,7 @@ class AgentPipeline:
         self._book_repo = BookRepository(session)
         self._curator = CuratorAgent()
 
-    async def run(self, document_id: UUID, agent_process_id: int) -> AgentPipelineResult:
+    async def run(self, document_id: UUID, agent_process_id: UUID) -> AgentPipelineResult:
         """Run the agent pipeline for a document.
 
         Args:
@@ -64,7 +64,7 @@ class AgentPipeline:
             AgentPipelinePartialFailureError: if one or more lessons failed.
         """
         _LOG.info(
-            "AgentPipeline: starting for document %s (agent_process_id=%d)",
+            "AgentPipeline: starting for document %s (agent_process_id=%s)",
             document_id,
             agent_process_id,
         )

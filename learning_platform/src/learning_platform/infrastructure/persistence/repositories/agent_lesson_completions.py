@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from sqlalchemy import select
 
@@ -23,7 +24,7 @@ class AgentLessonCompletionRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session: AsyncSession = session
 
-    async def find_completed_agents(self, agent_process_id: int, lesson_id: str) -> set[str]:
+    async def find_completed_agents(self, agent_process_id: UUID, lesson_id: UUID) -> set[str]:
         """Return the set of agent_types that have completed for this lesson."""
         stmt = select(AgentLessonCompletionRow.agent_type).where(
             AgentLessonCompletionRow.agent_process_id == agent_process_id,
@@ -32,7 +33,7 @@ class AgentLessonCompletionRepository:
         rows = (await self._session.execute(stmt)).scalars().all()
         return set(rows)
 
-    async def has_completed(self, agent_process_id: int, lesson_id: str, agent_type: str) -> bool:
+    async def has_completed(self, agent_process_id: UUID, lesson_id: UUID, agent_type: str) -> bool:
         """Return True if this sub-agent already has a completion marker for this lesson."""
         stmt = select(AgentLessonCompletionRow.id).where(
             AgentLessonCompletionRow.agent_process_id == agent_process_id,
@@ -43,7 +44,7 @@ class AgentLessonCompletionRepository:
         return result is not None
 
     async def mark_done(
-        self, agent_process_id: int, document_id: str, lesson_id: str, agent_type: str
+        self, agent_process_id: UUID, document_id: UUID, lesson_id: UUID, agent_type: str
     ) -> None:
         """Write a completion marker. Idempotent — no-op if already present."""
         already = await self.has_completed(agent_process_id, lesson_id, agent_type)
@@ -58,7 +59,7 @@ class AgentLessonCompletionRepository:
         self._session.add(row)
         await self._session.flush()
         _LOG.debug(
-            "Completion marker written: agent_process_id=%d lesson_id=%s agent_type=%s",
+            "Completion marker written: agent_process_id=%s lesson_id=%s agent_type=%s",
             agent_process_id,
             lesson_id,
             agent_type,

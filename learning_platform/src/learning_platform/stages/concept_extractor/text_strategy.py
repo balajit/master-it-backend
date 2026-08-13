@@ -18,7 +18,7 @@ from learning_platform.models.concept import Concept, ConceptCategory
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.models.learning_unit import LearningUnit
 
-from ._helpers import all_text, count_mentions
+from learning_platform.stages.concept_extractor._helpers import all_text, count_mentions
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Pattern definitions — each maps to a ConceptCategory

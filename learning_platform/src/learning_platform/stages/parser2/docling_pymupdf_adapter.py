@@ -14,6 +14,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from learning_platform import DocumentNode
 from learning_platform.models.document import (
     CanonicalDocument,
     DocumentMetadata,
@@ -93,7 +94,9 @@ class Parser2Adapter:
             title = merger.title or Path(source).stem
             page_count = merger.page_count
 
-        return CanonicalDocument(
+        all_nodes = _flatten_tree(root_node)
+
+        doc = CanonicalDocument(
             source=str(source),
             title=title,
             metadata=DocumentMetadata(
@@ -102,8 +105,13 @@ class Parser2Adapter:
                 page_count=page_count,
                 custom={"parser": "parser2"},
             ),
-            nodes=[root_node],
+            nodes=all_nodes,
         )
+
+        doc.rebuild_index()
+
+        return doc
+
 
     def supports(self, source: str) -> bool:
         """Return ``True`` if *source* has a supported extension.
@@ -143,3 +151,11 @@ class Parser2Adapter:
         if ext in {".txt", ".csv", ".xml"}:
             return 0.40
         return 0.0
+
+@staticmethod
+def _flatten_tree(node: DocumentNode) -> list[DocumentNode]:
+    """Traverse the node tree in pre-order to preserve bridge node sequence."""
+    flat_list = [node]
+    for child in node.children:
+        flat_list.extend(_flatten_tree(child))
+    return flat_list

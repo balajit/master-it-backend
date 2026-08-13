@@ -47,7 +47,7 @@ class ReviewerRunRow(Base):
 class ReviewerPageResultRow(Base):
     __tablename__ = "lp_reviewer_page_result"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     reviewer_run_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("lp_reviewer_run.id", ondelete="CASCADE"),
         nullable=False,

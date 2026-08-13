@@ -7,7 +7,7 @@ import re
 from learning_platform.models.annotation import CrossReferenceAnnotation
 from learning_platform.models.document import CanonicalDocument, Paragraph
 
-from ._helpers import find_pattern, plain_text
+from learning_platform.stages.enricher.detectors._helpers import find_pattern, plain_text
 
 _CROSS_REF_PATTERN = re.compile(
     r"(?:see|refer to|as shown in|as discussed in|from|in)"

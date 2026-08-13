@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import logging
+from uuid import UUID
 from typing import TYPE_CHECKING
 
 from sqlalchemy import delete
@@ -38,7 +39,7 @@ class AgentPipelineOutputRepository:
     def __init__(self, session: "AsyncSession") -> None:
         self._session: "AsyncSession" = session
 
-    async def save_keywords(self, document_id: str, items: list[KeywordItem]) -> None:
+    async def save_keywords(self, document_id: UUID, items: list[KeywordItem]) -> None:
         if not items:
             return
         rows = [
@@ -54,7 +55,7 @@ class AgentPipelineOutputRepository:
         await self._session.flush()
         _LOG.info("Saved %d keyword(s) for document %s", len(rows), document_id)
 
-    async def save_summaries(self, document_id: str, items: list[SummaryItem]) -> None:
+    async def save_summaries(self, document_id: UUID, items: list[SummaryItem]) -> None:
         if not items:
             return
         rows = [
@@ -69,7 +70,7 @@ class AgentPipelineOutputRepository:
         await self._session.flush()
         _LOG.info("Saved %d summary(ies) for document %s", len(rows), document_id)
 
-    async def save_quiz_questions(self, document_id: str, items: list[QuizQuestion]) -> None:
+    async def save_quiz_questions(self, document_id: UUID, items: list[QuizQuestion]) -> None:
         if not items:
             return
         rows = [
@@ -88,7 +89,7 @@ class AgentPipelineOutputRepository:
         _LOG.info("Saved %d quiz question(s) for document %s", len(rows), document_id)
 
     async def save_practice_questions(
-        self, document_id: str, items: list[PracticeQuestion]
+        self, document_id: UUID, items: list[PracticeQuestion]
     ) -> None:
         if not items:
             return
@@ -107,7 +108,7 @@ class AgentPipelineOutputRepository:
         await self._session.flush()
         _LOG.info("Saved %d practice question(s) for document %s", len(rows), document_id)
 
-    async def save_flashcards(self, document_id: str, items: list[AgentFlashcard]) -> None:
+    async def save_flashcards(self, document_id: UUID, items: list[AgentFlashcard]) -> None:
         if not items:
             return
         rows = [
@@ -126,7 +127,7 @@ class AgentPipelineOutputRepository:
 
     # ── Per-lesson cleanup (called by sub-agents before retry insert) ─────────
 
-    async def delete_keywords_for_lesson(self, document_id: str, lesson_id: str) -> None:
+    async def delete_keywords_for_lesson(self, document_id: UUID, lesson_id: UUID) -> None:
         await self._session.execute(
             delete(KeywordRow).where(
                 KeywordRow.document_id == document_id,
@@ -135,7 +136,7 @@ class AgentPipelineOutputRepository:
         )
         await self._session.flush()
 
-    async def delete_summaries_for_lesson(self, document_id: str, lesson_id: str) -> None:
+    async def delete_summaries_for_lesson(self, document_id: UUID, lesson_id: UUID) -> None:
         await self._session.execute(
             delete(SummaryRow).where(
                 SummaryRow.document_id == document_id,
@@ -144,7 +145,7 @@ class AgentPipelineOutputRepository:
         )
         await self._session.flush()
 
-    async def delete_quiz_questions_for_lesson(self, document_id: str, lesson_id: str) -> None:
+    async def delete_quiz_questions_for_lesson(self, document_id: UUID, lesson_id: UUID) -> None:
         await self._session.execute(
             delete(QuizQuestionRow).where(
                 QuizQuestionRow.document_id == document_id,
@@ -153,7 +154,7 @@ class AgentPipelineOutputRepository:
         )
         await self._session.flush()
 
-    async def delete_practice_questions_for_lesson(self, document_id: str, lesson_id: str) -> None:
+    async def delete_practice_questions_for_lesson(self, document_id: UUID, lesson_id: UUID) -> None:
         await self._session.execute(
             delete(PracticeQuestionRow).where(
                 PracticeQuestionRow.document_id == document_id,
@@ -162,7 +163,7 @@ class AgentPipelineOutputRepository:
         )
         await self._session.flush()
 
-    async def delete_flashcards_for_lesson(self, document_id: str, lesson_id: str) -> None:
+    async def delete_flashcards_for_lesson(self, document_id: UUID, lesson_id: UUID) -> None:
         await self._session.execute(
             delete(AgentFlashcardRow).where(
                 AgentFlashcardRow.document_id == document_id,

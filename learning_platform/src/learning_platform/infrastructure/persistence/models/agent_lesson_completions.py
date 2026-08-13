@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import uuid
 
 from sqlalchemy import DateTime, Integer, String, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column
@@ -26,10 +27,10 @@ class AgentLessonCompletionRow(Base):
         ),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    agent_process_id: Mapped[int] = mapped_column(Integer, nullable=False)
-    document_id: Mapped[str] = mapped_column(String(36), nullable=False)
-    lesson_id: Mapped[str] = mapped_column(String(36), nullable=False)
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    agent_process_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    document_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    lesson_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
     # keywords | summaries | flashcards | quizzes | practice
     agent_type: Mapped[str] = mapped_column(String(32), nullable=False)
     ran_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

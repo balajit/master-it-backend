@@ -7,7 +7,7 @@ import re
 from learning_platform.models.annotation import SummaryAnnotation
 from learning_platform.models.document import CanonicalDocument, Heading, Paragraph
 
-from ._helpers import plain_text
+from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _SUMMARY_PATTERN = re.compile(
     r"^(?:\s*)\b(?:Summary|Recap|Review|Key Takeaways?|Chapter Summary"

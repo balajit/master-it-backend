@@ -198,15 +198,37 @@ def _map_content_node(node: BridgeNode) -> DocumentNode:
             ),
         )
 
+    return _map_missing_node(node)
+
+def _map_missing_node(node:BridgeNode):
+    # ... existing mapping checks ...
+
+    # Fallback for unmapped or custom Docling item types
+    item_label = getattr(node, "label", "unknown")
+    item_type = type(node).__name__
+
+    # 1. Log a warning with detailed context for developer visibility
+    _LOG.warning(
+        "Unmapped Docling item encountered during mapping. "
+        "Type: %s, Label: %s, Node ID: %s",
+        item_type,
+        item_label,
+        getattr(node, "id", "N/A"),
+    )
+
+    # 2. Extract any raw text available on the unmapped node, or fallback to empty/clean text
+    raw_text = getattr(node, "text", "") or getattr(node, "content", "") or ""
+
+    # 3. Return a clean standard Paragraph node without debug noise
     return DocumentNode(
         id=uuid4(),
         content=Paragraph(
             text=StyledText(
-                runs=[TextRun(text=f"***Error*** Unmapped item type: {name}, label: {node.label}")]
+                runs=[TextRun(text=str(raw_text))] if raw_text else []
             )
         ),
+        metadata=getattr(node, "metadata", None),
     )
-
 
 def _make_heading_node(node: BridgeNode, level: HeadingLevel) -> DocumentNode:
     text = node.text

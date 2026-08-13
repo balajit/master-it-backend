@@ -13,9 +13,9 @@ from collections.abc import Sequence
 
 from learning_platform.models.document import CanonicalDocument
 
-from .passes import NormalizationPass
-from .passes._helpers import flat_to_tree, tree_to_flat
-from .passes.visitor_batch import BatchOnePass, BatchThreePass, BatchTwoPass
+from learning_platform.stages.normalizer.passes import NormalizationPass
+from learning_platform.stages.normalizer.passes._helpers import flat_to_tree, tree_to_flat
+from learning_platform.stages.normalizer.passes.visitor_batch import BatchOnePass, BatchThreePass, BatchTwoPass
 
 _LOG = logging.getLogger(__name__)
 

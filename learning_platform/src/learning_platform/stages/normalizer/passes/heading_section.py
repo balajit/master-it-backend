@@ -22,7 +22,7 @@ from uuid import UUID
 
 from learning_platform.models.document import DocumentNode
 
-from . import _helpers
+from learning_platform.stages.normalizer.passes import _helpers
 
 
 class HeadingSectionPass:

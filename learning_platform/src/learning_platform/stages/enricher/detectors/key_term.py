@@ -7,7 +7,7 @@ import re
 from learning_platform.models.annotation import KeyTermAnnotation
 from learning_platform.models.document import CanonicalDocument, Heading, Paragraph
 
-from ._helpers import plain_text
+from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _BOLD_PATTERN = re.compile(r"\*\*(.+?)\b\*\*")
 _DEFINITION_SITE_PATTERN = re.compile(

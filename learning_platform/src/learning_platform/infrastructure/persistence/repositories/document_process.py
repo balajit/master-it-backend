@@ -33,7 +33,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         stmt = (
             select(DocumentProcessRow)
             .where(DocumentProcessRow.abs_path == abs_path)
-            .order_by(DocumentProcessRow.id.desc())
+            .order_by(DocumentProcessRow.created_at.desc(), DocumentProcessRow.id.desc())
             .limit(1)
         )
         return (await self._session.execute(stmt)).scalars().first()
@@ -46,7 +46,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
                 CanonicalDocumentRow.source == DocumentProcessRow.abs_path,
             )
             .where(CanonicalDocumentRow.id == doc_id)
-            .order_by(DocumentProcessRow.id.desc())
+            .order_by(DocumentProcessRow.created_at.desc(), DocumentProcessRow.id.desc())
             .limit(1)
         )
         return (await self._session.execute(stmt)).scalars().first()
@@ -56,7 +56,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             select(DocumentProcessRow)
             .where(DocumentProcessRow.abs_path == abs_path)
             .where(DocumentProcessRow.status.in_(ACTIVE_STATUSES))
-            .order_by(DocumentProcessRow.id.desc())
+            .order_by(DocumentProcessRow.created_at.desc(), DocumentProcessRow.id.desc())
             .limit(1)
         )
         return (await self._session.execute(stmt)).scalars().first()
@@ -65,7 +65,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         stmt = (
             select(DocumentProcessRow)
             .where(DocumentProcessRow.status == "pending")
-            .order_by(DocumentProcessRow.id.asc())
+            .order_by(DocumentProcessRow.created_at.asc(), DocumentProcessRow.id.asc())
             .limit(limit)
         )
         return list((await self._session.execute(stmt)).scalars().all())
@@ -74,7 +74,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         stmt = (
             select(DocumentProcessRow)
             .where(DocumentProcessRow.status == "processing")
-            .order_by(DocumentProcessRow.id.asc())
+            .order_by(DocumentProcessRow.created_at.asc(), DocumentProcessRow.id.asc())
             .limit(limit)
         )
         return list((await self._session.execute(stmt)).scalars().all())

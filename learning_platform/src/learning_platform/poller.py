@@ -206,7 +206,7 @@ class FilePoller:
 
         proc = row  # type: ignore[var-annotated]
         proc_id = getattr(proc, "id", None)
-        if not isinstance(proc_id, int):
+        if not isinstance(proc_id, UUID):
             return
 
         async with self._session_factory() as session:
@@ -358,7 +358,7 @@ class BookProcessPoller:
         try:
             async with self._session_factory() as session:
                 book_pipeline = BookPipeline(session)
-                await book_pipeline.run(UUID(proc.document_id))
+                await book_pipeline.run(proc.document_id)
                 await session.commit()
         except Exception:
             _LOG.exception("Book assembly failed for document %s", proc.document_id)
@@ -567,7 +567,7 @@ class AgentProcessPoller:
 
             # ── Dedup: only run the latest row for this document ──────────
             latest_id = await repo.find_latest_id_by_document_id(proc.document_id)
-            if latest_id is not None and proc.id < latest_id:
+            if latest_id is not None and proc.id != latest_id:
                 await repo.mark_cancelled(
                     proc,
                     f"Superseded by a newer agent_process row (id={latest_id}) "
@@ -575,8 +575,8 @@ class AgentProcessPoller:
                 )
                 await session.commit()
                 _LOG.info(
-                    "AgentProcessPoller: cancelled superseded row id=%d "
-                    "for document %s (latest_id=%d)",
+                    "AgentProcessPoller: cancelled superseded row id=%s "
+                    "for document %s (latest_id=%s)",
                     proc.id,
                     proc.document_id,
                     latest_id,
@@ -586,14 +586,14 @@ class AgentProcessPoller:
             await repo.mark_processing(proc)
             await session.commit()
 
-        proc_id: int = proc.id  # type: ignore[attr-defined]
-        document_id_str: str = proc.document_id  # type: ignore[attr-defined]
+        proc_id: UUID = proc.id  # type: ignore[attr-defined]
+        document_id: UUID = proc.document_id  # type: ignore[attr-defined]
 
         try:
             async with self._session_factory() as session:
                 agent_pipeline = AgentPipeline(session)
                 await agent_pipeline.run(
-                    UUID(document_id_str),
+                    document_id,
                     agent_process_id=proc_id,
                 )
                 await session.commit()
@@ -602,8 +602,8 @@ class AgentProcessPoller:
             # lessons + their missing agents rerun.
             _LOG.warning(
                 "AgentProcessPoller: partial failure for document %s "
-                "(proc_id=%d); scheduling retry",
-                document_id_str,
+                "(proc_id=%s); scheduling retry",
+                document_id,
                 proc_id,
             )
             async with self._session_factory() as session:
@@ -615,7 +615,7 @@ class AgentProcessPoller:
                     await repo.mark_failed(proc, "Max retries exceeded after partial failures")
                     _LOG.warning(
                         "Agent pipeline exhausted retries for document %s",
-                        document_id_str,
+                        document_id,
                     )
                 else:
                     await repo.mark_retry(proc, "Partial failure; will retry failed lessons")
@@ -623,12 +623,12 @@ class AgentProcessPoller:
                         "Retry %d/%d for document %s",
                         proc.retry_count + 1,
                         proc.max_retries,
-                        document_id_str,
+                        document_id,
                     )
                 await session.commit()
             return
         except Exception:
-            _LOG.exception("Agent pipeline failed for document %s", document_id_str)
+            _LOG.exception("Agent pipeline failed for document %s", document_id)
             async with self._session_factory() as session:
                 repo = AgentProcessRepository(session)
                 proc = await repo.find_by_id(proc_id)
@@ -639,7 +639,7 @@ class AgentProcessPoller:
                     _LOG.warning(
                         "Agent pipeline failed after %d retries for document %s",
                         proc.max_retries,
-                        document_id_str,
+                        document_id,
                     )
                 else:
                     await repo.mark_retry(proc, "AgentPipeline error, will retry")
@@ -647,7 +647,7 @@ class AgentProcessPoller:
                         "Retry %d/%d for document %s",
                         proc.retry_count + 1,
                         proc.max_retries,
-                        document_id_str,
+                        document_id,
                     )
                 await session.commit()
             return
@@ -660,5 +660,5 @@ class AgentProcessPoller:
                 await session.commit()
                 _LOG.info(
                     "Agent pipeline completed for document %s",
-                    document_id_str,
+                    document_id,
                 )

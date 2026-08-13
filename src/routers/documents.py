@@ -23,6 +23,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from uuid import UUID
+
 import portalocker
 import re
 import shutil
@@ -384,7 +386,7 @@ def _format_datetime(value: Any) -> str:
     return str(value)
 
 
-async def _load_pipeline_stage_details(process_id: int) -> List[DocumentProcessStage]:
+async def _load_pipeline_stage_details(process_id: UUID) -> List[DocumentProcessStage]:
     """Load persisted pipeline stage records for a process id."""
     from learning_platform.api.deps import get_session_factory
     from learning_platform.infrastructure.persistence.models.pipeline_log import (
@@ -508,12 +510,17 @@ async def _load_book_process_summary(lp_doc_id: str) -> DocumentBookProcess | No
     session_factory = get_session_factory()
     async with session_factory() as session:
         repo = BookProcessRepository(session)
-        row = await repo.find_by_document_id(lp_doc_id)
+        if len(lp_doc_id) > 32:
+            from uuid import UUID
+            canonical_uuid_id = UUID(lp_doc_id[:32])
+            row = await repo.find_by_document_id(canonical_uuid_id)
+            
+        
         if row is None:
             from uuid import UUID
 
             try:
-                canonical_uuid_id = str(UUID(lp_doc_id[:32]))
+                canonical_uuid_id = UUID(lp_doc_id[:32])
             except Exception:
                 canonical_uuid_id = ""
             if canonical_uuid_id:
@@ -548,7 +555,7 @@ async def _build_process_start_response(
     book_pipeline: DocumentBookProcess | None = None
 
     try:
-        pipeline_stages = await _load_pipeline_stage_details(int(process_row.id))
+        pipeline_stages = await _load_pipeline_stage_details(process_row.id)
     except Exception:
         logger.exception(
             "Failed loading pipeline stages for process_id=%s",

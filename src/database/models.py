@@ -228,7 +228,7 @@ class PracticeModel(Base):
         Index("idx_lp_practices_section_id", "section_id", "display_order"),
     )
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     section_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("sections.id"), nullable=False
     )
@@ -247,7 +247,7 @@ class QuizModel(Base):
     __tablename__ = "lp_quizzes"
     __table_args__ = (Index("idx_lp_quizzes_section_id", "section_id"),)
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     section_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("sections.id"), nullable=False
     )
@@ -310,8 +310,8 @@ class UserPracticeProgressModel(Base):
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id"), primary_key=True
     )
-    practice_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("lp_practices.id"), primary_key=True
+    practice_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("lp_practices.id"), primary_key=True
     )
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     best_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
@@ -324,8 +324,8 @@ class UserQuizProgressModel(Base):
     user_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("users.id"), primary_key=True
     )
-    quiz_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("lp_quizzes.id"), primary_key=True
+    quiz_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("lp_quizzes.id"), primary_key=True
     )
     score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     completed_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)

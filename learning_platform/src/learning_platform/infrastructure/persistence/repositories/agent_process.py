@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 
 from learning_platform.infrastructure.persistence.models.agent_process import AgentProcessRow
 from learning_platform.infrastructure.persistence.repositories.base import BaseRepository
@@ -16,7 +17,7 @@ MAX_RETRIES: int = 3
 class AgentProcessRepository(BaseRepository[AgentProcessRow]):
     model_class = AgentProcessRow
 
-    async def find_by_document_id(self, document_id: str) -> AgentProcessRow | None:
+    async def find_by_document_id(self, document_id: UUID) -> AgentProcessRow | None:
         stmt = select(AgentProcessRow).where(AgentProcessRow.document_id == document_id)
         return (await self._session.execute(stmt)).scalars().first()
 
@@ -24,12 +25,12 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         stmt = (
             select(AgentProcessRow)
             .where(AgentProcessRow.status == "pending")
-            .order_by(AgentProcessRow.id.asc())
+            .order_by(AgentProcessRow.created_at.asc(), AgentProcessRow.id.asc())
             .limit(limit)
         )
         return list((await self._session.execute(stmt)).scalars().all())
 
-    async def create_entry(self, document_id: str) -> AgentProcessRow:
+    async def create_entry(self, document_id: UUID) -> AgentProcessRow:
         row = AgentProcessRow(
             document_id=document_id,
             status="pending",
@@ -38,7 +39,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         )
         row = await self._session.merge(row)
         await self._session.flush()
-        _LOG.info("Created agent_process entry: document_id=%s id=%d", document_id, row.id)
+        _LOG.info("Created agent_process entry: document_id=%s id=%s", document_id, row.id)
         return row
 
     async def reset_entry(self, row: AgentProcessRow) -> None:
@@ -48,7 +49,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         row.error_message = None
         row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await self._session.flush()
-        _LOG.info("Reset agent_process entry: document_id=%s id=%d", row.document_id, row.id)
+        _LOG.info("Reset agent_process entry: document_id=%s id=%s", row.document_id, row.id)
 
     async def mark_processing(self, row: AgentProcessRow) -> None:
         row = await self._session.merge(row)
@@ -85,16 +86,18 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
         row.updated_at = datetime.now(timezone.utc).replace(tzinfo=None)
         await self._session.flush()
 
-    async def find_latest_id_by_document_id(self, document_id: str) -> int | None:
-        """Return the highest id (latest enqueued) for any row with this document_id."""
-        stmt = select(func.max(AgentProcessRow.id)).where(
-            AgentProcessRow.document_id == document_id
+    async def find_latest_id_by_document_id(self, document_id: UUID) -> UUID | None:
+        """Return the most recently enqueued run ID for a document."""
+        stmt = (
+            select(AgentProcessRow.id)
+            .where(AgentProcessRow.document_id == document_id)
+            .order_by(AgentProcessRow.created_at.desc(), AgentProcessRow.id.desc())
+            .limit(1)
         )
-        result = (await self._session.execute(stmt)).scalar_one_or_none()
-        return int(result) if result is not None else None
+        return (await self._session.execute(stmt)).scalar_one_or_none()
 
-    async def cancel_superseded(self, document_id: str, keep_id: int) -> int:
-        """Cancel all pending rows for document_id with id < keep_id.
+    async def cancel_superseded(self, document_id: UUID, keep_id: UUID) -> int:
+        """Cancel all pending rows for document_id except ``keep_id``.
 
         Returns the number of rows cancelled.
         """
@@ -102,7 +105,7 @@ class AgentProcessRepository(BaseRepository[AgentProcessRow]):
             update(AgentProcessRow)
             .where(
                 AgentProcessRow.document_id == document_id,
-                AgentProcessRow.id < keep_id,
+                AgentProcessRow.id != keep_id,
                 AgentProcessRow.status == "pending",
             )
             .values(

@@ -97,56 +97,6 @@ def create_report_mcp_server(report_service: ReportService | None = None) -> MCP
             page_size=page_size,
         )
 
-    @server.tool(name="db.report_study_plan_entries", structured_output=True)
-    async def report_study_plan_entries(scope: dict[str, Any]) -> dict[str, Any]:
-        parsed_scope = ReportScope.model_validate(scope)
-        result = await service.report_blocks(
-            scope=parsed_scope,
-            block_names=list(BUNDLES["study_plan"]),
-        )
-        return result.model_dump(mode="json")
-
-    @server.tool(name="db.report_course_entries", structured_output=True)
-    async def report_course_entries(scope: dict[str, Any]) -> dict[str, Any]:
-        parsed_scope = ReportScope.model_validate(scope)
-        result = await service.report_blocks(
-            scope=parsed_scope,
-            block_names=list(BUNDLES["course"]),
-        )
-        return result.model_dump(mode="json")
-
-    @server.tool(name="db.report_document_entries", structured_output=True)
-    async def report_document_entries(scope: dict[str, Any]) -> dict[str, Any]:
-        parsed_scope = ReportScope.model_validate(scope)
-        result = await service.report_blocks(
-            scope=parsed_scope,
-            block_names=list(BUNDLES["document"]),
-        )
-        return result.model_dump(mode="json")
-
-    @server.tool(name="db.report_all_blocks_entries", structured_output=True)
-    async def report_all_blocks_entries(scope: dict[str, Any]) -> dict[str, Any]:
-        parsed_scope = ReportScope.model_validate(scope)
-        result = await service.report_blocks(
-            scope=parsed_scope,
-            block_names=list(BUNDLES["all"]),
-        )
-        return result.model_dump(mode="json")
-
-    @server.tool(name="db.report_dependency_chain", structured_output=True)
-    async def report_dependency_chain(
-        scope: dict[str, Any],
-        table_name: str,
-    ) -> dict[str, Any]:
-        parsed_scope = ReportScope.model_validate(scope)
-        result = await service.report_dependency_chain(
-            scope=parsed_scope,
-            table_name=table_name,
-        )
-        return result.model_dump(mode="json")
-
-    return server
-
 
 async def run_streamable_http_server(
     *,

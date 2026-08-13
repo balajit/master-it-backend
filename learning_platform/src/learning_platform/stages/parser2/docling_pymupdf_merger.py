@@ -15,6 +15,8 @@ from uuid import uuid4
 
 from docling.datamodel.pipeline_options import TableFormerMode, TableStructureOptions
 
+from learning_platform import DocumentNode
+
 _LOG = logging.getLogger(__name__)
 
 
@@ -1201,7 +1203,60 @@ class DoclingPyMuPDFMerger:
                 node.norm_bottom = max(node.norm_bottom, child.norm_bottom)
                 node.norm_right = max(node.norm_right, child.norm_right)
 
-    def _sort_tree_spatially(self, node: BridgeNode) -> None:
+    @staticmethod
+    def _get_sort_key(node: BridgeNode) -> tuple:
+        """Generates a sorting key based on whether the node belongs to a table or standard flow."""
+
+        # 1. Check if the node is a Table, TableRow, or TableCell
+        # (Adjust attribute checks based on your exact schema model)
+        is_table_element = getattr(node, "is_table_element", False) or (
+                hasattr(node, "content")
+                and node.content.__class__.__name__ in ("Table", "TableRow", "TableCell")
+        )
+
+        if is_table_element:
+            # For table elements, ignore column_no completely!
+            # Sort by: Page -> Table Container ID -> Row Index -> Column Index
+            row_idx = getattr(node, "row_index", 0)
+            col_idx = getattr(node, "col_index", 0)
+
+            # Bounding box vertical/horizontal fallbacks if indices aren't explicit
+            top = node.bbox.top if node.bbox else 0.0
+            left = node.bbox.left if node.bbox else 0.0
+
+            return (
+                node.page_no or 0,
+                0,  # Force column_no to 0 so page columns are bypassed
+                row_idx,  # Primary: Row index
+                top,  # Secondary: Vertical position
+                col_idx,  # Tertiary: Column index inside row
+                left,  # Quaternary: Horizontal position
+            )
+
+        # 2. Standard multi-column reading flow sorting
+        return (
+            node.page_no or 0,
+            node.column_no or 0,  # Respect layout column offsets for standard text
+            node.bbox.top if node.bbox else 0.0,
+            node.bbox.left if node.bbox else 0.0,
+        )
+
+    def _sort_tree_spatially(self, nodes: list[BridgeNode]) -> list[BridgeNode]:
+        """Recursively sorts nodes and their children while protecting table hierarchy."""
+
+        # Sort the current level using the adaptive key
+        sorted_nodes = sorted(nodes, key=self._get_sort_key)
+
+        # Recursively sort children for each node
+        for node in sorted_nodes:
+            if node.children:
+                node.children = self._sort_tree_spatially(node.children)
+
+        return sorted_nodes
+
+    ## Saved it for reference _sort_tree_spatially_old
+    def _sort_tree_spatially_old(self, node: BridgeNode) -> None:
+
         """Sort children by reading order: page → column → y-top → x-left.
 
         Uses the dynamically assigned ``column_no`` field rather than a
@@ -1212,7 +1267,7 @@ class DoclingPyMuPDFMerger:
         if not node.children:
             return
 
-        def sort_key(child: BridgeNode) -> tuple[int, int, float, float]:
+        def sort_key_old(child: BridgeNode) -> tuple[int, int, float, float]:
             page_no = child.page_no if child.page_no > 0 else 10**9
             top = child.norm_top if child.norm_top != float("inf") else 0.0
             left = child.norm_left if child.norm_left != float("inf") else 0.0
@@ -1225,7 +1280,7 @@ class DoclingPyMuPDFMerger:
             else:
                 return (page_no, child.column_no, top, left)
 
-        node.children.sort(key=sort_key)
+        node.children.sort(key=sort_key_old)
         for child in node.children:
             self._sort_tree_spatially(child)
 
@@ -1282,9 +1337,11 @@ class DoclingPyMuPDFMerger:
         self.ref_to_node[container_ref] = container
         self.nodes_by_id[container.id] = container
 
-        # Attach to root
-        container.parent_id = root.id
-        root.children.append(container)
+        existing_ids = {child.id for child in root.children}
+        if container.id not in existing_ids:
+            # Attach to root
+            container.parent_id = root.id
+            root.children.append(container)
 
         return container
 

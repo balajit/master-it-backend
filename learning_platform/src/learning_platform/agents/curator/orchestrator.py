@@ -138,7 +138,7 @@ def _extract_json(text: str) -> dict[str, Any]:
 class _PipelineState(TypedDict):
     book: Any  # CanonicalBook — avoid circular import at module load
     document_id: UUID
-    agent_process_id: int
+    agent_process_id: UUID
     session: Any  # AsyncSession
     result: AgentPipelineResult
     failed_lessons: list[str]  # lesson_ids that had at least one sub-agent failure
@@ -222,7 +222,7 @@ class CuratorAgent:
         lesson_title: str,
         lesson_text: str,
         document_id: UUID,
-        agent_process_id: int,
+        agent_process_id: UUID,
         session: AsyncSession,
         result: AgentPipelineResult,
     ) -> None:
@@ -454,7 +454,7 @@ class CuratorAgent:
         self,
         book: CanonicalBook,
         document_id: UUID,
-        agent_process_id: int,
+        agent_process_id: UUID,
         session: AsyncSession,
     ) -> AgentPipelineResult:
         """Run the full agent pipeline over all lessons in a CanonicalBook.

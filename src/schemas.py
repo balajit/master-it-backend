@@ -594,7 +594,7 @@ class QuizSubmitRequest(BaseModel):
 
 
 class PracticeSubmitResponse(BaseModel):
-    practice_id: int
+    practice_id: UUID
     score: float
     passed: bool
     attempts: int
@@ -603,7 +603,7 @@ class PracticeSubmitResponse(BaseModel):
 
 
 class QuizSubmitResponse(BaseModel):
-    quiz_id: int
+    quiz_id: UUID
     score: float
     passed: bool
     completed_at: str
@@ -638,7 +638,7 @@ class UserPracticeProgressResponse(BaseModel):
     """Response for user practice progress — used by learning router."""
 
     user_id: int
-    practice_id: int
+    practice_id: UUID
     attempts: int
     best_score: float
     status: str
@@ -648,7 +648,7 @@ class UserQuizProgressResponse(BaseModel):
     """Response for user quiz progress — used by learning router."""
 
     user_id: int
-    quiz_id: int
+    quiz_id: UUID
     score: float | None = None
     completed_at: str | None = None
 

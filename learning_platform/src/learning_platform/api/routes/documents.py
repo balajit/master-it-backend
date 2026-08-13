@@ -16,7 +16,8 @@ from learning_platform.infrastructure.persistence.repositories.learning_unit imp
 )
 from learning_platform.infrastructure.persistence.repositories.sequence import StudyPlanRepository
 
-from . import documents_read, documents_write
+import learning_platform.api.routes.documents_read as documents_read
+import learning_platform.api.routes.documents_write as documents_write
 
 router = APIRouter()
 router.include_router(documents_write.router)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -409,7 +410,7 @@ async def create_practice(
     required_correct: int = 0,
     total_questions: int = 0,
     display_order: int = 0,
-) -> int:
+) -> uuid.UUID:
     now = _now()
     async with AsyncSession(engine) as session:
         section = (
@@ -438,7 +439,7 @@ async def create_practice(
         return practice.id
 
 
-async def get_practice(practice_id: int) -> Optional[Dict[str, Any]]:
+async def get_practice(practice_id: uuid.UUID) -> Optional[Dict[str, Any]]:
     async with AsyncSession(engine) as session:
         practice = (
             (
@@ -471,7 +472,7 @@ async def list_practices(section_id: int) -> List[Dict[str, Any]]:
 
 
 async def update_practice(
-    practice_id: int,
+    practice_id: uuid.UUID,
     title: str | None = None,
     required_correct: int | None = None,
     total_questions: int | None = None,
@@ -502,7 +503,7 @@ async def update_practice(
         return True
 
 
-async def delete_practice(practice_id: int) -> bool:
+async def delete_practice(practice_id: uuid.UUID) -> bool:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             delete(PracticeModel).where(PracticeModel.id == practice_id)
@@ -531,7 +532,7 @@ def _practice_to_dict(practice: PracticeModel) -> Dict[str, Any]:
 async def create_quiz(
     section_id: int,
     title: str,
-) -> int:
+) -> uuid.UUID:
     now = _now()
     async with AsyncSession(engine) as session:
         section = (
@@ -557,7 +558,7 @@ async def create_quiz(
         return quiz.id
 
 
-async def get_quiz(quiz_id: int) -> Optional[Dict[str, Any]]:
+async def get_quiz(quiz_id: uuid.UUID) -> Optional[Dict[str, Any]]:
     async with AsyncSession(engine) as session:
         quiz = (
             (await session.execute(select(QuizModel).where(QuizModel.id == quiz_id)))
@@ -584,7 +585,7 @@ async def list_quizzes(section_id: int) -> List[Dict[str, Any]]:
 
 
 async def update_quiz(
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     title: str | None = None,
 ) -> bool:
     async with AsyncSession(engine) as session:
@@ -602,7 +603,7 @@ async def update_quiz(
         return True
 
 
-async def delete_quiz(quiz_id: int) -> bool:
+async def delete_quiz(quiz_id: uuid.UUID) -> bool:
     async with AsyncSession(engine) as session:
         result = await session.execute(delete(QuizModel).where(QuizModel.id == quiz_id))
         await session.commit()
@@ -717,8 +718,8 @@ async def get_lesson_progress_for_user(
 
 
 async def get_practice_progress_for_user(
-    user_id: int, practice_ids: List[int]
-) -> Dict[int, Dict[str, Any]]:
+    user_id: int, practice_ids: List[uuid.UUID]
+) -> Dict[uuid.UUID, Dict[str, Any]]:
     """Return all practice progress for a user, keyed by practice_id."""
     if not practice_ids:
         return {}
@@ -748,8 +749,8 @@ async def get_practice_progress_for_user(
 
 
 async def get_quiz_progress_for_user(
-    user_id: int, quiz_ids: List[int]
-) -> Dict[int, Dict[str, Any]]:
+    user_id: int, quiz_ids: List[uuid.UUID]
+) -> Dict[uuid.UUID, Dict[str, Any]]:
     """Return all quiz progress for a user, keyed by quiz_id."""
     if not quiz_ids:
         return {}
@@ -842,7 +843,7 @@ async def upsert_user_lesson_progress(
 
 
 async def get_user_practice_progress(
-    user_id: int, practice_id: int
+    user_id: int, practice_id: uuid.UUID
 ) -> Optional[Dict[str, Any]]:
     async with AsyncSession(engine) as session:
         result = (
@@ -870,7 +871,7 @@ async def get_user_practice_progress(
 
 async def upsert_user_practice_progress(
     user_id: int,
-    practice_id: int,
+    practice_id: uuid.UUID,
     attempts: int = 0,
     best_score: float = 0.0,
     status: str = "NOT_STARTED",
@@ -903,7 +904,7 @@ async def upsert_user_practice_progress(
 
 
 async def get_user_quiz_progress(
-    user_id: int, quiz_id: int
+    user_id: int, quiz_id: uuid.UUID
 ) -> Optional[Dict[str, Any]]:
     async with AsyncSession(engine) as session:
         result = (
@@ -930,7 +931,7 @@ async def get_user_quiz_progress(
 
 async def upsert_user_quiz_progress(
     user_id: int,
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     score: float | None = None,
     completed_at: str | None = None,
 ) -> None:

@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from learning_platform.models.document import DocumentNode, Paragraph, StyledText, TextRun
 
-from . import _helpers
+from learning_platform.stages.normalizer.passes import _helpers
 
 
 class ParagraphMergePass:

@@ -6,6 +6,7 @@ import json
 import logging
 from datetime import datetime, timezone
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from sqlalchemy import select
 
@@ -29,21 +30,21 @@ class AgentLessonProgressRepository:
     def __init__(self, session: AsyncSession) -> None:
         self._session: AsyncSession = session
 
-    async def find(self, agent_process_id: int, lesson_id: str) -> AgentLessonProgressRow | None:
+    async def find(self, agent_process_id: UUID, lesson_id: UUID) -> AgentLessonProgressRow | None:
         stmt = select(AgentLessonProgressRow).where(
             AgentLessonProgressRow.agent_process_id == agent_process_id,
             AgentLessonProgressRow.lesson_id == lesson_id,
         )
         return (await self._session.execute(stmt)).scalars().first()
 
-    async def find_all_for_run(self, agent_process_id: int) -> list[AgentLessonProgressRow]:
+    async def find_all_for_run(self, agent_process_id: UUID) -> list[AgentLessonProgressRow]:
         stmt = select(AgentLessonProgressRow).where(
             AgentLessonProgressRow.agent_process_id == agent_process_id
         )
         return list((await self._session.execute(stmt)).scalars().all())
 
     async def create(
-        self, agent_process_id: int, document_id: str, lesson_id: str
+        self, agent_process_id: UUID, document_id: UUID, lesson_id: UUID
     ) -> AgentLessonProgressRow:
         """Create a pending progress row. Idempotent — returns existing row if present."""
         existing = await self.find(agent_process_id, lesson_id)
@@ -58,7 +59,7 @@ class AgentLessonProgressRepository:
         self._session.add(row)
         await self._session.flush()
         _LOG.debug(
-            "Created lesson progress row: agent_process_id=%d lesson_id=%s",
+            "Created lesson progress row: agent_process_id=%s lesson_id=%s",
             agent_process_id,
             lesson_id,
         )

@@ -33,7 +33,7 @@ from learning_platform.models.concept import (
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.models.learning_unit import LearningUnit
 
-from .strategy import ConceptExtractionStrategy
+from learning_platform.stages.concept_extractor.strategy import ConceptExtractionStrategy
 
 if TYPE_CHECKING:
     from learning_platform.config import Settings

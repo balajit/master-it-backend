@@ -46,7 +46,7 @@ from learning_platform.models.document import (
     TextRun,
 )
 
-from . import _helpers
+from learning_platform.stages.normalizer.passes import _helpers
 
 # ── Caption pattern (same as CaptionAssociationPass) ─────────────────────────
 _CAPTION_PATTERN = re.compile(

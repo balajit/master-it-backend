@@ -7,7 +7,7 @@ import re
 from learning_platform.models.annotation import DefinitionAnnotation
 from learning_platform.models.document import CanonicalDocument
 
-from ._helpers import find_pattern
+from learning_platform.stages.enricher.detectors._helpers import find_pattern
 
 _DEFINITION_PATTERN = re.compile(
     r"(?:Definition|Def\.?|Define)\s*"

@@ -16,7 +16,7 @@ from learning_platform.models.document import (
     Figure,
 )
 
-from . import _helpers
+from learning_platform.stages.enricher.detectors import _helpers
 
 _CAPTION_PATTERN = re.compile(
     r"^(?:Figure|Fig\.?|Table|Equation|Eq\.?)\s*\d+",

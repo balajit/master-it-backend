@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Union
 from uuid import UUID
@@ -90,7 +91,7 @@ async def _resolve_unit_id_from_lesson(lesson_id: int) -> int | None:
     return section["unit_id"] if section else None
 
 
-async def _resolve_unit_id_from_practice(practice_id: int) -> int | None:
+async def _resolve_unit_id_from_practice(practice_id: uuid.UUID) -> int | None:
     """Resolve unit_id from a practice via its section."""
     practice = await get_practice(practice_id)
     if not practice:
@@ -99,7 +100,7 @@ async def _resolve_unit_id_from_practice(practice_id: int) -> int | None:
     return section["unit_id"] if section else None
 
 
-async def _resolve_unit_id_from_quiz(quiz_id: int) -> int | None:
+async def _resolve_unit_id_from_quiz(quiz_id: uuid.UUID) -> int | None:
     """Resolve unit_id from a quiz via its section."""
     quiz = await get_quiz(quiz_id)
     if not quiz:
@@ -175,7 +176,7 @@ async def get_lesson_v1(
 
 @router.get("/practices/{practice_id}", response_model=PracticeResponse)
 async def get_practice_v1(
-    practice_id: int,
+    practice_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> PracticeResponse:
     practice = await get_practice(practice_id)
@@ -206,7 +207,7 @@ async def get_practice_v1(
 
 @router.post("/practices/{practice_id}/submit", response_model=PracticeSubmitResponse)
 async def submit_practice_v1(
-    practice_id: int,
+    practice_id: uuid.UUID,
     payload: PracticeSubmitRequest,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> PracticeSubmitResponse:
@@ -234,7 +235,7 @@ async def submit_practice_v1(
     )
 
     logger.info(
-        "Practice %d submitted by user %s: score=%.1f passed=%s",
+        "Practice %s submitted by user %s: score=%.1f passed=%s",
         practice_id,
         user["id"],
         score,
@@ -259,7 +260,7 @@ async def submit_practice_v1(
 
 @router.get("/quizzes/{quiz_id}", response_model=GoalResponse)
 async def get_quiz_v1(
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> GoalResponse:
     quiz = await get_quiz(quiz_id)
@@ -280,7 +281,7 @@ async def get_quiz_v1(
 
 @router.post("/quizzes/{quiz_id}/submit", response_model=QuizSubmitResponse)
 async def submit_quiz_v1(
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     payload: QuizSubmitRequest,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> QuizSubmitResponse:
@@ -301,7 +302,7 @@ async def submit_quiz_v1(
     )
 
     logger.info(
-        "Quiz %d submitted by user %s: score=%.1f passed=%s",
+        "Quiz %s submitted by user %s: score=%.1f passed=%s",
         quiz_id,
         user["id"],
         score,
@@ -374,7 +375,7 @@ async def update_lesson_progress_v1(
     "/users/me/practices/{practice_id}", response_model=UserPracticeProgressResponse
 )
 async def update_practice_progress_v1(
-    practice_id: int,
+    practice_id: uuid.UUID,
     payload: UserPracticeProgressUpdate,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
@@ -393,7 +394,7 @@ async def update_practice_progress_v1(
     progress = await get_user_practice_progress(user["id"], practice_id)
     assert progress is not None
     logger.info(
-        "Practice %d progress updated by user %s: status=%s",
+        "Practice %s progress updated by user %s: status=%s",
         practice_id,
         user["id"],
         payload.status,
@@ -405,7 +406,7 @@ async def update_practice_progress_v1(
 
 @router.patch("/users/me/quizzes/{quiz_id}", response_model=UserQuizProgressResponse)
 async def update_quiz_progress_v1(
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     payload: UserQuizProgressUpdate,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:
@@ -423,7 +424,7 @@ async def update_quiz_progress_v1(
     progress = await get_user_quiz_progress(user["id"], quiz_id)
     assert progress is not None
     logger.info(
-        "Quiz %d progress updated by user %s: score=%s",
+        "Quiz %s progress updated by user %s: score=%s",
         quiz_id,
         user["id"],
         payload.score,

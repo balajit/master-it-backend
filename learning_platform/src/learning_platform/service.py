@@ -62,7 +62,7 @@ class LearningPlatformService:
         self,
         file_path: str,
         session: AsyncSession | None = None,
-        document_process_id: int | None = None,
+        document_process_id: UUID | None = None,
         *,
         orchestrator: PipelineOrchestrator | None = None,
         doc_id: UUID | None = None,
@@ -370,7 +370,7 @@ class LearningPlatformService:
         self,
         session: AsyncSession,
         *,
-        document_process_id: int,
+        document_process_id: UUID,
         events: list[PipelineEvent],
     ) -> None:
         from learning_platform.infrastructure.persistence.repositories.document_process import (
@@ -403,7 +403,7 @@ class LearningPlatformService:
 
     def _make_checkpoint_hook(
         self,
-        document_process_id: int,
+        document_process_id: UUID,
     ):
         async def _hook(stage_name: str, payload: dict[str, Any]) -> None:
             from learning_platform.infrastructure.persistence.repositories.document_process import (
@@ -533,7 +533,7 @@ class LearningPlatformService:
         events: list[PipelineEvent],
         session: AsyncSession,
         file_path: str,
-        document_process_id: int | None = None,
+        document_process_id: UUID | None = None,
     ) -> None:
         from learning_platform.infrastructure.persistence.models.pipeline_log import (
             PipelineLogRow,

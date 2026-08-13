@@ -7,7 +7,7 @@ import re
 from learning_platform.models.annotation import ExampleAnnotation
 from learning_platform.models.document import CanonicalDocument, Heading, Note, Paragraph
 
-from ._helpers import plain_text
+from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _POSITIVE_PATTERN = re.compile(
     r"\b(?:Example|Ex\.|For instance|Consider|Observe)\s*"

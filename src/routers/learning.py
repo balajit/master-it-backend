@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import uuid
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -75,8 +76,8 @@ logger: logging.Logger = logging.getLogger(__name__)
 async def _resolve_unit_id_for_item(
     section_id: int | None = None,
     lesson_id: int | None = None,
-    practice_id: int | None = None,
-    quiz_id: int | None = None,
+    practice_id: uuid.UUID | None = None,
+    quiz_id: uuid.UUID | None = None,
 ) -> int | None:
     """Resolve unit_id from a content item, returning None if not found."""
     sid = section_id
@@ -405,7 +406,7 @@ async def create_practice_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
     practice = await get_practice(practice_id)
     logger.info(
-        "Practice %d created in section %d by user %s",
+        "Practice %s created in section %d by user %s",
         practice_id,
         section_id,
         user["id"],
@@ -431,7 +432,7 @@ async def list_practices_endpoint(
 
 @router.get("/practices/{practice_id}", response_model=PracticeCrudResponse)
 async def get_practice_endpoint(
-    practice_id: int,
+    practice_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> PracticeCrudResponse:
     practice = await get_practice(practice_id)
@@ -442,7 +443,7 @@ async def get_practice_endpoint(
 
 @router.put("/practices/{practice_id}", response_model=PracticeCrudResponse)
 async def update_practice_endpoint(
-    practice_id: int,
+    practice_id: uuid.UUID,
     payload: PracticeUpdate,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> PracticeCrudResponse:
@@ -456,20 +457,20 @@ async def update_practice_endpoint(
     if not updated:
         raise HTTPException(status_code=404, detail="Practice not found")
     practice = await get_practice(practice_id)
-    logger.info("Practice %d updated by user %s", practice_id, user["id"])
+    logger.info("Practice %s updated by user %s", practice_id, user["id"])
     return PracticeCrudResponse(**practice)
 
 
 @router.delete("/practices/{practice_id}", status_code=204)
 async def delete_practice_endpoint(
-    practice_id: int,
+    practice_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> None:
     unit_id = await _resolve_unit_id_for_item(practice_id=practice_id)
     deleted = await delete_practice(practice_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Practice not found")
-    logger.info("Practice %d deleted by user %s", practice_id, user["id"])
+    logger.info("Practice %s deleted by user %s", practice_id, user["id"])
     invalidate_study_page_cache(unit_id)
 
 
@@ -496,7 +497,7 @@ async def create_quiz_endpoint(
         raise HTTPException(status_code=400, detail=str(e))
     quiz = await get_quiz(quiz_id)
     logger.info(
-        "Quiz %d created in section %d by user %s", quiz_id, section_id, user["id"]
+        "Quiz %s created in section %d by user %s", quiz_id, section_id, user["id"]
     )
     unit_id = await _resolve_unit_id_for_item(section_id=section_id)
     invalidate_study_page_cache(unit_id)
@@ -517,7 +518,7 @@ async def list_quizzes_endpoint(
 
 @router.get("/quizzes/{quiz_id}", response_model=QuizCrudResponse)
 async def get_quiz_endpoint(
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> QuizCrudResponse:
     quiz = await get_quiz(quiz_id)
@@ -528,7 +529,7 @@ async def get_quiz_endpoint(
 
 @router.put("/quizzes/{quiz_id}", response_model=QuizCrudResponse)
 async def update_quiz_endpoint(
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     payload: QuizUpdate,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> QuizCrudResponse:
@@ -539,20 +540,20 @@ async def update_quiz_endpoint(
     if not updated:
         raise HTTPException(status_code=404, detail="Quiz not found")
     quiz = await get_quiz(quiz_id)
-    logger.info("Quiz %d updated by user %s", quiz_id, user["id"])
+    logger.info("Quiz %s updated by user %s", quiz_id, user["id"])
     return QuizCrudResponse(**quiz)
 
 
 @router.delete("/quizzes/{quiz_id}", status_code=204)
 async def delete_quiz_endpoint(
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> None:
     unit_id = await _resolve_unit_id_for_item(quiz_id=quiz_id)
     deleted = await delete_quiz(quiz_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Quiz not found")
-    logger.info("Quiz %d deleted by user %s", quiz_id, user["id"])
+    logger.info("Quiz %s deleted by user %s", quiz_id, user["id"])
     invalidate_study_page_cache(unit_id)
 
 
@@ -606,7 +607,7 @@ async def upsert_user_lesson_progress_endpoint(
 )
 async def get_user_practice_progress_endpoint(
     user_id: int,
-    practice_id: int,
+    practice_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
     progress = await get_user_practice_progress(user_id, practice_id)
@@ -621,7 +622,7 @@ async def get_user_practice_progress_endpoint(
 )
 async def upsert_user_practice_progress_endpoint(
     user_id: int,
-    practice_id: int,
+    practice_id: uuid.UUID,
     payload: UserPracticeProgressUpdate,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
@@ -648,7 +649,7 @@ async def upsert_user_practice_progress_endpoint(
 )
 async def get_user_quiz_progress_endpoint(
     user_id: int,
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:
     progress = await get_user_quiz_progress(user_id, quiz_id)
@@ -663,7 +664,7 @@ async def get_user_quiz_progress_endpoint(
 )
 async def upsert_user_quiz_progress_endpoint(
     user_id: int,
-    quiz_id: int,
+    quiz_id: uuid.UUID,
     payload: UserQuizProgressUpdate,
     user: Dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:

@@ -12,7 +12,7 @@ from learning_platform.models.concept import Concept
 from learning_platform.models.document import CanonicalDocument
 from learning_platform.models.learning_unit import LearningUnit
 
-from ._helpers import concepts_from_annotations
+from learning_platform.stages.concept_extractor._helpers import concepts_from_annotations
 
 
 class AnnotationStrategy:

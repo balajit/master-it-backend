@@ -99,7 +99,7 @@ class KeywordsAgent:
         lesson_title: str,
         lesson_text: str,
         document_id: UUID,
-        agent_process_id: int,
+        agent_process_id: UUID,
         session: AsyncSession,
     ) -> list[KeywordItem]:
         """Extract key terms for a lesson.
@@ -119,16 +119,16 @@ class KeywordsAgent:
         completion_repo = AgentLessonCompletionRepository(session)
         output_repo = AgentPipelineOutputRepository(session)
 
-        lesson_id_str = str(lesson_id)
-        document_id_str = str(document_id)
+        lesson_id_value = str(lesson_id)
+        document_id_value = str(document_id)
 
         # 1. Skip if already completed for this run
-        if await completion_repo.has_completed(agent_process_id, lesson_id_str, AGENT_TYPE):
+        if await completion_repo.has_completed(agent_process_id, lesson_id_value, AGENT_TYPE):
             _LOG.info("KeywordsAgent: already completed lesson %s, skipping", lesson_id)
             return []
 
         # 2. Clean up any partial output from a previous failed attempt
-        await output_repo.delete_keywords_for_lesson(document_id_str, lesson_id_str)
+        await output_repo.delete_keywords_for_lesson(document_id_value, lesson_id_value)
 
         # 3. Call LLM — raise on failure so orchestrator marks lesson failed
         user_prompt = USER_PROMPT_TEMPLATE.format(title=lesson_title, content=lesson_text)
@@ -151,8 +151,8 @@ class KeywordsAgent:
             if term and definition:
                 rows.append(
                     KeywordRow(
-                        document_id=document_id_str,
-                        lesson_id=lesson_id_str,
+                        document_id=document_id_value,
+                        lesson_id=lesson_id_value,
                         term=term,
                         definition=definition,
                     )
@@ -165,7 +165,7 @@ class KeywordsAgent:
 
         # 5. Write completion marker
         await completion_repo.mark_done(
-            agent_process_id, document_id_str, lesson_id_str, AGENT_TYPE
+            agent_process_id, document_id_value, lesson_id_value, AGENT_TYPE
         )
 
         _LOG.info("KeywordsAgent: extracted %d term(s) for lesson %s", len(items), lesson_id)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -302,7 +303,7 @@ async def unlock_section_items(user_id: int, section_id: int) -> int:
             .scalars()
             .all()
         )
-        practice_ids: List[int] = [p.id for p in practices]
+        practice_ids: List[uuid.UUID] = [p.id for p in practices]
 
         if practice_ids:
             practice_rows = [
@@ -337,7 +338,7 @@ async def unlock_section_items(user_id: int, section_id: int) -> int:
             .scalars()
             .all()
         )
-        quiz_ids: List[int] = [q.id for q in quizzes]
+        quiz_ids: List[uuid.UUID] = [q.id for q in quizzes]
 
         if quiz_ids:
             quiz_rows = [

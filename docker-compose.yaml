@@ -56,8 +56,34 @@ services:
       timeout: 10s
       retries: 3
       start_period: 15s
+  
+  openbao:
+    image: openbao/openbao:latest
+    container_name: openbao_server
+    restart: unless-stopped
+    command: ["server"]
+    user: "0:0"
+    environment:
+      BAO_LOCAL_CONFIG: |
+        storage "file" {
+          path = "/bao/file"
+        }
+        listener "tcp" {
+          address     = "0.0.0.0:8250"
+          tls_disable = 1
+        }
+        disable_mlock = true
+        ui = true
+    cap_add:
+      - IPC_LOCK
+    volumes:
+      - openbao_data:/bao/file
+    ports:
+      - "8201:8250"
+      
 
 volumes:
   pgdata_prod:
   pgdata_test:
   minio_data:
+  openbao_data:

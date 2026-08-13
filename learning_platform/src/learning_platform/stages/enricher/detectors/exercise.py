@@ -13,7 +13,7 @@ from learning_platform.models.document import (
     Question,
 )
 
-from ._helpers import plain_text
+from learning_platform.stages.enricher.detectors._helpers import plain_text
 
 _EXERCISE_PATTERN = re.compile(
     r"\b(?:Exercise|Problem|Question|Practice|Quiz)"

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from learning_platform.config import Settings
+from src.learning_platform.config import Settings
 
 
 @pytest.fixture

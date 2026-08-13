@@ -29,7 +29,7 @@ from learning_platform.api.schemas import (
 from learning_platform.cache import pipeline_cache
 from learning_platform.config import Settings, get_settings
 
-from .documents_common import (
+from learning_platform.api.routes.documents_common import (
     _has_figure_nodes,
     authorize_persisted_document_owner,
     build_tree_node,
