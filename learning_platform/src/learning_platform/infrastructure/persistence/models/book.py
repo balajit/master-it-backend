@@ -1,6 +1,7 @@
 """ORM models for the canonical book structure.
 
 Tables (all singular names):
+    lp_book_shelf    - one row per course_id
     lp_book_chapter  — one row per chapter in a document
     lp_book_lesson   — one row per lesson, FK to chapter
     lp_book_page     — one row per page slice, FK to lesson
@@ -10,8 +11,9 @@ Tables (all singular names):
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
@@ -82,4 +84,25 @@ class BookItemRow(Base):
     )
     metadata_json: Mapped[dict[str, object] | None] = mapped_column(
         JsonType, name="metadata", nullable=True
+    )
+
+
+# ── Learning platform (lp_) domain ────────────────────────────────────────────
+# lp_* tables never reference non-lp_* tables via foreign keys; cross-domain
+# columns such as course_id are stored as plain UUID values.
+
+
+class BookShelfRow(Base):
+    """A named shelf grouping of course content (lp_ domain)."""
+
+    __tablename__ = "lp_book_shelf"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    course_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), onupdate=func.now(), nullable=True
     )

@@ -512,10 +512,10 @@ async def _load_book_process_summary(lp_doc_id: str) -> DocumentBookProcess | No
         repo = BookProcessRepository(session)
         if len(lp_doc_id) > 32:
             from uuid import UUID
+
             canonical_uuid_id = UUID(lp_doc_id[:32])
             row = await repo.find_by_document_id(canonical_uuid_id)
-            
-        
+
         if row is None:
             from uuid import UUID
 
@@ -663,11 +663,27 @@ async def _save_uploaded_document(
     content_type: str,
     user_id: Any,
 ) -> DocumentUploadResponse:
-    """Persist an uploaded file and attach it to a course."""
-    doc_id: str = uuid.uuid4().hex
+    """Persist an uploaded file and attach it to a course.
+
+    The document ID is the canonical LP UUID derived from the storage path
+    (``str(lp_doc_uuid_from_storage_path(storage_path))``), so ``documents.id``
+    and ``lp_documents.id`` match for the same file.  Re-uploading the same
+    file to the same course yields the same ID and returns the existing row.
+    """
     course_dir: Path = Path(UPLOAD_PATH) / str(course_id)
     course_dir.mkdir(parents=True, exist_ok=True)
     storage_path: str = str(course_dir / file_name)
+    doc_id: str = str(lp_doc_uuid_from_storage_path(storage_path))
+
+    existing: Dict[str, Any] | None = await get_document(doc_id)
+    if existing is not None:
+        logger.info(
+            "Document '%s' already exists for course %d (doc_id=%s); returning existing",
+            file_name,
+            course_id,
+            doc_id,
+        )
+        return DocumentUploadResponse(**existing)
 
     with open(storage_path, "wb") as f:
         f.write(content)
@@ -1292,14 +1308,27 @@ async def confirm_url_pdf(
     course_dir = Path(UPLOAD_PATH) / str(course_id)
     course_dir.mkdir(parents=True, exist_ok=True)
     dest_path = course_dir / final_filename
+
+    # Use the canonical LP UUID derived from the storage path so the
+    # documents row and the lp_documents row share the same ID.
+    storage_path = str(dest_path)
+    doc_id = str(lp_doc_uuid_from_storage_path(storage_path))
+
+    existing: Dict[str, Any] | None = await get_document(doc_id)
+    if existing is not None:
+        logger.info(
+            "URL-PDF document '%s' already exists for course %d (doc_id=%s); returning existing",
+            final_filename,
+            course_id,
+            doc_id,
+        )
+        store.pop(request.temp_id)
+        return DocumentUploadResponse(**existing)
+
     shutil.move(str(pending.path), str(dest_path))
 
     # Remove from pending store (file is now in permanent storage)
     store.pop(request.temp_id)
-
-    # Create DB records and register with pipeline (same as _save_uploaded_document)
-    doc_id = uuid.uuid4().hex
-    storage_path = str(dest_path)
 
     doc: Dict[str, Any] = await create_document(
         doc_id=doc_id,

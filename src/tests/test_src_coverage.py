@@ -18,6 +18,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -29,6 +30,8 @@ from fpdf import FPDF
 from httpx import ASGITransport, AsyncClient
 
 from schemas import DocumentBookProcess
+from services.lp_results import lp_doc_uuid_from_storage_path
+from services.pending_pdfs import PendingPDF
 
 # Ensure JWT_SECRET is set before any src/ module is imported.
 os.environ.setdefault("JWT_SECRET", "test-secret-for-coverage-suite")
@@ -159,6 +162,7 @@ class TestDocumentUpload:
                 new_callable=AsyncMock,
                 return_value={"id": 1, "title": "Math"},
             ),
+            patch("routers.documents.get_document", new=AsyncMock(return_value=None)),
             patch(
                 "routers.documents.create_document",
                 new_callable=AsyncMock,
@@ -237,6 +241,7 @@ class TestDocumentUpload:
                 new_callable=AsyncMock,
                 return_value={"id": 1, "title": "Math"},
             ),
+            patch("routers.documents.get_document", new=AsyncMock(return_value=None)),
             patch(
                 "routers.documents.create_document",
                 new=AsyncMock(side_effect=_create_document_stub),
@@ -388,6 +393,7 @@ class TestDocumentUpload:
                 new_callable=AsyncMock,
                 return_value={"id": 1, "title": "Math"},
             ),
+            patch("routers.documents.get_document", new=AsyncMock(return_value=None)),
             patch(
                 "routers.documents.create_document",
                 new=AsyncMock(side_effect=_create_document_stub),
@@ -450,6 +456,222 @@ class TestDocumentUpload:
 
         assert resp.status_code == 400
         assert "greater than or equal" in resp.json()["detail"]
+
+    @pytest.mark.asyncio
+    async def test_upload_doc_id_matches_lp_uuid_from_storage_path(
+        self, authed_app, tmp_path: Path
+    ) -> None:
+        """documents.id equals the deterministic LP UUID derived from storage_path."""
+        captured: dict[str, Any] = {}
+
+        async def _create_document_stub(**kwargs: Any) -> dict[str, Any]:
+            captured.update(kwargs)
+            return {
+                "id": kwargs["doc_id"],
+                "filename": kwargs["filename"],
+                "storage_path": kwargs["storage_path"],
+                "content_type": kwargs["content_type"],
+                "size_bytes": kwargs["size_bytes"],
+                "created_at": "2026-01-01T00:00:00",
+            }
+
+        with (
+            patch(
+                "routers.documents.get_course",
+                new_callable=AsyncMock,
+                return_value={"id": 1, "title": "Math"},
+            ),
+            patch("routers.documents.get_document", new=AsyncMock(return_value=None)),
+            patch(
+                "routers.documents.create_document",
+                new=AsyncMock(side_effect=_create_document_stub),
+            ),
+            patch(
+                "routers.documents.attach_document_to_course", new_callable=AsyncMock
+            ),
+            patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=authed_app), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    "/api/courses/1/documents",
+                    files={"file": ("notes.pdf", b"pdf content", "application/pdf")},
+                )
+
+        assert resp.status_code == 201
+        storage_path = str(tmp_path / "1" / "notes.pdf")
+        expected_doc_id = str(lp_doc_uuid_from_storage_path(storage_path))
+        assert captured["doc_id"] == expected_doc_id
+        assert captured["storage_path"] == storage_path
+        assert resp.json()["id"] == expected_doc_id
+
+    @pytest.mark.asyncio
+    async def test_upload_rewriting_existing_doc_id_returns_existing(
+        self, authed_app, tmp_path: Path
+    ) -> None:
+        """Re-uploading the same file returns the existing document instead of duplicating."""
+        storage_path = str(tmp_path / "1" / "notes.pdf")
+        existing = {
+            "id": str(lp_doc_uuid_from_storage_path(storage_path)),
+            "filename": "notes.pdf",
+            "storage_path": storage_path,
+            "content_type": "application/pdf",
+            "size_bytes": 11,
+            "created_at": "2026-01-01T00:00:00",
+        }
+        get_document = AsyncMock(return_value=existing)
+        create_doc = AsyncMock()
+        attach_doc = AsyncMock()
+        with (
+            patch(
+                "routers.documents.get_course",
+                new_callable=AsyncMock,
+                return_value={"id": 1, "title": "Math"},
+            ),
+            patch("routers.documents.get_document", new=get_document),
+            patch("routers.documents.create_document", new=create_doc),
+            patch("routers.documents.attach_document_to_course", new=attach_doc),
+            patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=authed_app), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    "/api/courses/1/documents",
+                    files={"file": ("notes.pdf", b"new content", "application/pdf")},
+                )
+
+        assert resp.status_code == 201
+        assert resp.json()["id"] == existing["id"]
+        get_document.assert_awaited_once_with(existing["id"])
+        create_doc.assert_not_awaited()
+        attach_doc.assert_not_awaited()
+        assert not (tmp_path / "1" / "notes.pdf").exists()
+
+    @pytest.mark.asyncio
+    async def test_confirm_url_pdf_doc_id_matches_lp_uuid_from_storage_path(
+        self, authed_app, tmp_path: Path
+    ) -> None:
+        """URL-PDF confirm derives documents.id from the permanent storage path."""
+        temp_file = tmp_path / "pending.pdf"
+        temp_file.write_bytes(b"url pdf bytes")
+        pending = PendingPDF(
+            temp_id="temp-1",
+            path=temp_file,
+            filename="example_com.pdf",
+            url="https://example.com",
+            size_bytes=temp_file.stat().st_size,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        )
+        store = MagicMock()
+        store.get.return_value = pending
+        store.pop.return_value = pending
+
+        captured: dict[str, Any] = {}
+
+        async def _create_document_stub(**kwargs: Any) -> dict[str, Any]:
+            captured.update(kwargs)
+            return {
+                "id": kwargs["doc_id"],
+                "filename": kwargs["filename"],
+                "storage_path": kwargs["storage_path"],
+                "content_type": kwargs["content_type"],
+                "size_bytes": kwargs["size_bytes"],
+                "created_at": "2026-01-01T00:00:00",
+            }
+
+        with (
+            patch(
+                "routers.documents.get_course",
+                new_callable=AsyncMock,
+                return_value={"id": 1, "title": "Math"},
+            ),
+            patch("routers.documents.get_pending_pdf_store", return_value=store),
+            patch("routers.documents.get_document", new=AsyncMock(return_value=None)),
+            patch(
+                "routers.documents.create_document",
+                new=AsyncMock(side_effect=_create_document_stub),
+            ),
+            patch(
+                "routers.documents.attach_document_to_course", new_callable=AsyncMock
+            ),
+            patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=authed_app), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    "/api/courses/1/documents/confirm-url-pdf",
+                    json={"temp_id": "temp-1"},
+                )
+
+        assert resp.status_code == 201
+        storage_path = str(tmp_path / "1" / "example_com.pdf")
+        expected_doc_id = str(lp_doc_uuid_from_storage_path(storage_path))
+        assert captured["doc_id"] == expected_doc_id
+        assert captured["storage_path"] == storage_path
+        assert resp.json()["id"] == expected_doc_id
+        assert (tmp_path / "1" / "example_com.pdf").exists()
+
+    @pytest.mark.asyncio
+    async def test_confirm_url_pdf_existing_doc_returns_existing(
+        self, authed_app, tmp_path: Path
+    ) -> None:
+        """Confirming a URL-PDF whose doc already exists returns the existing row."""
+        temp_file = tmp_path / "pending.pdf"
+        temp_file.write_bytes(b"url pdf bytes")
+        pending = PendingPDF(
+            temp_id="temp-1",
+            path=temp_file,
+            filename="example_com.pdf",
+            url="https://example.com",
+            size_bytes=temp_file.stat().st_size,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        )
+        store = MagicMock()
+        store.get.return_value = pending
+        store.pop.return_value = pending
+
+        storage_path = str(tmp_path / "1" / "example_com.pdf")
+        existing = {
+            "id": str(lp_doc_uuid_from_storage_path(storage_path)),
+            "filename": "example_com.pdf",
+            "storage_path": storage_path,
+            "content_type": "application/pdf",
+            "size_bytes": 11,
+            "created_at": "2026-01-01T00:00:00",
+        }
+        create_doc = AsyncMock(return_value=existing)
+        attach_doc = AsyncMock()
+        with (
+            patch(
+                "routers.documents.get_course",
+                new_callable=AsyncMock,
+                return_value={"id": 1, "title": "Math"},
+            ),
+            patch("routers.documents.get_pending_pdf_store", return_value=store),
+            patch(
+                "routers.documents.get_document", new=AsyncMock(return_value=existing)
+            ),
+            patch("routers.documents.create_document", new=create_doc),
+            patch("routers.documents.attach_document_to_course", new=attach_doc),
+            patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+        ):
+            async with AsyncClient(
+                transport=ASGITransport(app=authed_app), base_url="http://test"
+            ) as client:
+                resp = await client.post(
+                    "/api/courses/1/documents/confirm-url-pdf",
+                    json={"temp_id": "temp-1"},
+                )
+
+        assert resp.status_code == 201
+        assert resp.json()["id"] == existing["id"]
+        create_doc.assert_not_awaited()
+        attach_doc.assert_not_awaited()
+        store.pop.assert_called_once_with("temp-1")
+        assert not (tmp_path / "1" / "example_com.pdf").exists()
 
 
 class TestDocumentList:

@@ -43,12 +43,41 @@ ROOT: Path = Path(__file__).resolve().parent.parent.parent.parent
 # Constants
 # ---------------------------------------------------------------------------
 
+# Integration tests own a dedicated database.  They drop and rebuild its
+# schema on every run, so it must never be pointed at a shared database such
+# as ``learning_platform_testing`` (that would destroy dev/testing data).
 _DEFAULT_TEST_DB_URL: str = (
     "postgresql+asyncpg://postgres_user:secure_password_here"
-    "@localhost:5433/learning_platform_testing"
+    "@localhost:5433/learning_platform_integration"
 )
 
 TEST_DATABASE_URL: str = os.environ.get("TEST_DATABASE_URL", _DEFAULT_TEST_DB_URL)
+
+
+async def _ensure_database_exists(database_url: str) -> None:
+    """Create the test database if it does not exist yet.
+
+    Mirrors ``alembic/env.py:_ensure_database_exists`` so a fresh checkout can
+    run integration tests without a manual database setup step.
+    """
+    from urllib.parse import urlparse, urlunparse
+
+    import asyncpg
+
+    parsed = urlparse(database_url.replace("postgresql+asyncpg://", "postgresql://"))
+    db_name: str = parsed.path.lstrip("/")
+    admin_url: str = urlunparse(parsed._replace(path="/postgres"))
+
+    conn = await asyncpg.connect(dsn=admin_url)
+    try:
+        exists = await conn.fetchval(
+            "SELECT 1 FROM pg_database WHERE datname = $1", db_name
+        )
+        if not exists:
+            # Database names cannot be parameterised in DDL
+            await conn.execute(f'CREATE DATABASE "{db_name}"')
+    finally:
+        await conn.close()
 
 # ---------------------------------------------------------------------------
 # Session-scoped engine — created once per pytest session
@@ -85,6 +114,7 @@ async def db_engine() -> AsyncGenerator[AsyncEngine, None]:
     )
 
     try:
+        await _ensure_database_exists(TEST_DATABASE_URL)
         async with engine.begin() as conn:
             await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
             await conn.execute(text("CREATE SCHEMA public"))

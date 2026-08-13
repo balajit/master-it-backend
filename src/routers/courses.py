@@ -18,6 +18,7 @@ from database import (
     get_documents_by_course,
     list_courses,
 )
+from database.repositories.courses import course_id_to_uuid
 from database.repositories.learning import (
     get_lessons_by_titles_for_course,
     get_lessons_by_plan_ids_for_course,
@@ -69,7 +70,44 @@ async def add_course(
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     logger.info("Course created with id=%d", course_id)
+    try:
+        await _create_book_shelf(course_id=course_id, title=course.title)
+    except Exception as exc:
+        logger.warning(
+            "LP book-shelf sync failed for course %d (title=%r): %s",
+            course_id,
+            course.title,
+            exc,
+        )
     return Course(id=course_id, **course.model_dump(), owner_id=user["id"])
+
+
+async def _create_book_shelf(course_id: int, title: str) -> None:
+    """Persist an LP book shelf row directly (best-effort).
+
+    Mirrors ``_ensure_lp_document_process`` in ``routers.documents``: writes
+    ``lp_book_shelf`` through the shared LP session factory instead of an HTTP
+    round trip.  Failures are logged but never fail course creation.
+    """
+    try:
+        from learning_platform.api.deps import get_session_factory
+        from learning_platform.infrastructure.persistence.models.book import (
+            BookShelfRow,
+        )
+
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            session.add(
+                BookShelfRow(name=title, course_id=course_id_to_uuid(course_id))
+            )
+            await session.commit()
+    except Exception as exc:
+        logger.warning(
+            "LP book-shelf creation failed for course %d (title=%r): %s",
+            course_id,
+            title,
+            exc,
+        )
 
 
 @router.delete("/courses/{course_id}", status_code=204)

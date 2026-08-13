@@ -21,6 +21,7 @@ from learning_platform.infrastructure.persistence.models.book import (
     BookItemRow,
     BookLessonRow,
     BookPageRow,
+    BookShelfRow,
 )
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow
 from learning_platform.infrastructure.persistence.models.concept import (

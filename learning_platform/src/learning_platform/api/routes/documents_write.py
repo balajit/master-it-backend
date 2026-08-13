@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.auth import get_current_user
@@ -21,6 +21,8 @@ from learning_platform.config import Settings
 from learning_platform.pipeline.orchestrator import PipelineOrchestrator
 from learning_platform.security import InvalidPathError, sanitize_filename
 from learning_platform.service import LearningPlatformService, get_service
+
+from learning_platform.infrastructure.persistence.models.book import BookShelfRow
 
 from learning_platform.api.routes.documents_common import (
     authorize_persisted_document_owner,
@@ -42,31 +44,67 @@ class UploadResponse(BaseModel):
     filename: str
 
 
+class UploadDocumentRequest(BaseModel):
+    """Pydantic request for document upload with course metadata."""
+
+    course_name: str = Field(..., min_length=1, description="Course name")
+    course_id: UUID = Field(..., description="Course identifier")
+
+
+class UploadDocumentPayload(UploadDocumentRequest):
+    """Combined payload including file metadata (for OpenAPI/docs)."""
+
+    filename: str = Field(..., description="Original filename")
+
+
 class ProcessRequest(BaseModel):
     """Backward-compatible request body for legacy process endpoint."""
 
     file_path: str
 
 
+class CreateBookShelfRequest(BaseModel):
+    """Request body for creating a book shelf."""
+
+    name: str
+    course_id: UUID
+
+
+class BookShelfResponse(BaseModel):
+    """Response for the create_book_shelf endpoint."""
+
+    id: UUID
+    name: str
+    course_id: UUID
+
+
 @router.post(
     "/upload",
     response_model=UploadResponse,
     status_code=201,
-    summary="Upload a document file",
+    deprecated=True,
+    summary="Upload a document file (deprecated)",
     description=(
-        "Accept a file upload, store it under a new UUID, and return the "
-        "``doc_id`` to use in subsequent pipeline calls."
+        "Deprecated: use upload with mandatory ``course_name`` and ``course_id``. "
+        "Accept a file upload with mandatory ``course_name`` and ``course_id``, "
+        "store it under a new UUID, and return the ``doc_id`` to use in "
+        "subsequent pipeline calls."
     ),
     responses={
         400: {"model": ErrorResponse, "description": "No filename provided"},
+        422: {"description": "Validation error - missing course_name/course_id"},
     },
 )
 async def upload_document(
     file: UploadFile,
+    course_name: str = Form(..., min_length=1, description="Course name"),
+    course_id: UUID = Form(..., description="Course identifier"),
     user: dict = Depends(get_current_user),
     settings: Settings = Depends(get_settings_dependency),
 ) -> UploadResponse:
-    """Store the uploaded file and return a stable doc_id."""
+    """Store the uploaded file with course metadata and return a stable doc_id (deprecated - use course fields)."""
+    # Validate via Pydantic request model (ensures mandatory constraints + types)
+    _validated = UploadDocumentRequest(course_name=course_name, course_id=course_id)
     if not file.filename:
         raise HTTPException(status_code=400, detail="No filename provided")
 
@@ -220,3 +258,27 @@ async def enrich_document(
         lessons=result.study_plan.total_lessons,
         milestones=len(result.study_plan.milestones),
     )
+
+
+@router.post(
+    "/book-shelf",
+    response_model=BookShelfResponse,
+    status_code=201,
+    summary="Create a book shelf",
+    description="Create a named shelf grouping for a course and persist it to `lp_book_shelf`.",
+    responses={
+        400: {"model": ErrorResponse, "description": "Invalid input"},
+    },
+)
+async def create_book_shelf(
+    payload: CreateBookShelfRequest,
+    session: AsyncSession = Depends(get_session),  # type: ignore[assignment]
+    user: dict = Depends(get_current_user),
+) -> BookShelfResponse:
+    """Persist a new book shelf using ``BookShelfRow`` (table ``lp_book_shelf``)."""
+    _ = user
+    row = BookShelfRow(name=payload.name, course_id=payload.course_id)
+    session.add(row)
+    await session.commit()
+    await session.refresh(row)
+    return BookShelfResponse(id=row.id, name=row.name, course_id=row.course_id)

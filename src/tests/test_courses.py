@@ -630,3 +630,157 @@ class TestCourseStudyPlan:
 
         assert parsed.type == "form_area"
         assert parsed.items == ["A", "B", "C"]
+
+
+class TestAddCourse:
+    """Tests for POST /api/courses."""
+
+    def _mock_deps(self, app, mock_user):
+        from auth import get_current_user
+
+        app.dependency_overrides[get_current_user] = lambda: mock_user
+
+    def test_add_course_posts_book_shelf(self, app, mock_user):
+        from routers import courses as courses_router
+
+        self._mock_deps(app, mock_user)
+
+        captured: dict[str, Any] = {}
+
+        async def _fake_create_book_shelf(course_id: int, title: str) -> None:
+            captured["course_id"] = course_id
+            captured["title"] = title
+
+        async def _run():
+            with (
+                patch(
+                    "routers.courses.create_course",
+                    new_callable=AsyncMock,
+                    return_value=42,
+                ),
+                patch.object(
+                    courses_router,
+                    "_create_book_shelf",
+                    side_effect=_fake_create_book_shelf,
+                ),
+            ):
+                async with httpx.AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://test"
+                ) as client:
+                    return await client.post(
+                        "/api/courses",
+                        json={
+                            "title": "Organic Chemistry",
+                            "description": "Intro to organic chemistry",
+                            "number_of_credits": 3,
+                            "difficulty": "intermediate",
+                            "status": "OPEN",
+                        },
+                    )
+
+        resp = asyncio.run(_run())
+        assert resp.status_code == 201
+        body = resp.json()
+        assert body["id"] == 42
+        assert body["title"] == "Organic Chemistry"
+        assert captured == {
+            "course_id": 42,
+            "title": "Organic Chemistry",
+        }
+
+    def test_add_course_survives_book_shelf_failure(self, app, mock_user):
+        from routers import courses as courses_router
+
+        self._mock_deps(app, mock_user)
+
+        async def _boom(*args, **kwargs):
+            raise RuntimeError("lp unavailable")
+
+        async def _run():
+            with (
+                patch(
+                    "routers.courses.create_course",
+                    new_callable=AsyncMock,
+                    return_value=43,
+                ),
+                patch.object(
+                    courses_router,
+                    "_create_book_shelf",
+                    side_effect=_boom,
+                ),
+            ):
+                async with httpx.AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://test"
+                ) as client:
+                    return await client.post(
+                        "/api/courses",
+                        json={
+                            "title": "Biochemistry",
+                            "description": "Intro to biochemistry",
+                            "number_of_credits": 3,
+                            "difficulty": "intermediate",
+                            "status": "OPEN",
+                        },
+                    )
+
+        resp = asyncio.run(_run())
+        assert resp.status_code == 201
+        assert resp.json()["id"] == 43
+
+    def test_create_book_shelf_writes_row_directly(self) -> None:
+        from routers import courses as courses_router
+        from database.repositories.courses import course_id_to_uuid
+        from learning_platform.infrastructure.persistence.models.book import (
+            BookShelfRow,
+        )
+
+        added: list[Any] = []
+
+        class _FakeSession:
+            def __init__(self) -> None:
+                self.committed: bool = False
+
+            def add(self, row: Any) -> None:
+                added.append(row)
+
+            async def commit(self) -> None:
+                self.committed = True
+
+        class _FakeSessionCtx:
+            def __init__(self, session: _FakeSession) -> None:
+                self._session = session
+
+            async def __aenter__(self) -> _FakeSession:
+                return self._session
+
+            async def __aexit__(self, *args: Any) -> None:
+                return None
+
+        fake_session = _FakeSession()
+
+        def _fake_session_factory() -> _FakeSessionCtx:
+            return _FakeSessionCtx(fake_session)
+
+        async def _run():
+            with patch(
+                "learning_platform.api.deps.get_session_factory",
+                return_value=_fake_session_factory,
+            ):
+                await courses_router._create_book_shelf(
+                    course_id=42, title="Organic Chemistry"
+                )
+
+        asyncio.run(_run())
+
+        assert len(added) == 1
+        row = added[0]
+        assert isinstance(row, BookShelfRow)
+        assert row.name == "Organic Chemistry"
+        assert row.course_id == course_id_to_uuid(42)
+        assert fake_session.committed is True
+
+    def test_course_id_to_uuid_matches_migration_transform(self) -> None:
+        from database.repositories.courses import course_id_to_uuid
+
+        assert str(course_id_to_uuid(1)) == "00000000-0000-0000-0000-000000000001"
+        assert str(course_id_to_uuid(42)) == "00000000-0000-0000-0000-000000000042"

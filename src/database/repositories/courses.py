@@ -1,12 +1,25 @@
 from __future__ import annotations
 
 from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 from sqlalchemy import select, delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.base import engine
 from database.models import CourseModel
+
+
+def course_id_to_uuid(course_id: int) -> UUID:
+    """Deterministic, invertible int → uuid (zero-padded 12-digit tail).
+
+    Matches the int→uuid transform used by the ``f7e8d9c0b1a2`` migration
+    (``00000000-0000-0000-0000-`` + zero-padded 12-digit course id), so LP
+    rows keyed by ``course_id`` are stable across the app.
+    """
+    if course_id < 0 or course_id > 999999999999:
+        raise ValueError(f"course_id out of range: {course_id}")
+    return UUID(f"00000000-0000-0000-0000-{course_id:012d}")
 
 
 async def create_course(
