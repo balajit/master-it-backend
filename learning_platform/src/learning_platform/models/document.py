@@ -910,5 +910,40 @@ class CanonicalDocument(BaseModel):
         return result
 
 
+# ──────────────────────────────────────────────────────────────────────────────
+# Document Envelope (transient)
+# ──────────────────────────────────────────────────────────────────────────────
+
+
+class DocumentEnvelope(BaseModel):
+    """Logical grouping of one or more ``CanonicalDocument`` instances.
+
+    The parser produces an envelope instead of a single document so that a
+    single source (e.g. a scraped website) can yield several independent
+    canonical documents.  The envelope is a *transient* pipeline construct:
+    each contained document is processed and persisted individually, and the
+    envelope itself is never stored.
+
+    Attributes
+    ----------
+    source : str
+        Original source identifier (file path or URI) the documents came from.
+    documents : list[CanonicalDocument]
+        The canonical documents contained in the envelope.
+    """
+
+    source: str = ""
+    documents: list[CanonicalDocument] = Field(default_factory=list)
+
+    def __len__(self) -> int:
+        return len(self.documents)
+
+    def __getitem__(self, index: int) -> CanonicalDocument:
+        return self.documents[index]
+
+    def __iter__(self) -> Any:
+        return iter(self.documents)
+
+
 # Rebuild forward references
 DocumentNode.model_rebuild()

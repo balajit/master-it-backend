@@ -198,6 +198,7 @@ class CanonicalBook(BaseModel):
 
     id: UUID = Field(default_factory=uuid4)
     document_id: UUID
+    shelf_id: UUID
     title: str = ""
     chapters: list[BookChapter] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)

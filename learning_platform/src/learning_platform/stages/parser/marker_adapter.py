@@ -15,6 +15,7 @@ from pathlib import Path
 
 from learning_platform.models.document import (
     CanonicalDocument,
+    DocumentEnvelope,
     DocumentMetadata,
     DocumentNode,
     Paragraph,
@@ -42,8 +43,8 @@ class MarkerAdapter:
 
     # ── AbstractParser Protocol ───────────────────────────────────────────
 
-    def parse(self, source: str) -> CanonicalDocument:
-        """Convert *source* into a ``CanonicalDocument`` via Marker.
+    def parse(self, source: str) -> DocumentEnvelope:
+        """Convert *source* into a ``DocumentEnvelope`` via Marker.
 
         .. warning::
             Marker internals are NOT implemented. This stub returns a
@@ -56,7 +57,7 @@ class MarkerAdapter:
             source=SourceLocation(file=source),
         )
 
-        return CanonicalDocument(
+        document = CanonicalDocument(
             source=str(source),
             title=Path(source).stem,
             metadata=DocumentMetadata(
@@ -64,6 +65,7 @@ class MarkerAdapter:
             ),
             nodes=[root],
         )
+        return DocumentEnvelope(source=str(source), documents=[document])
 
     def supports(self, source: str) -> bool:
         """Return ``True`` if *source* is a PDF file."""

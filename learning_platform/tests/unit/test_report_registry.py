@@ -55,11 +55,15 @@ def test_default_world_builds_and_validates() -> None:
 def test_every_lp_orm_table_is_covered() -> None:
     from learning_platform.infrastructure.persistence.models import Base
 
+    from learning_platform.agentic_ops.reporting.core.rp_registry import (
+        _LP_EXCLUDED_TABLES,
+    )
+
     world = build_default_world()
     registered = {t for t in Base.metadata.tables if t.startswith("lp_")}
     missing = sorted(registered - set(world.tables))
-    assert missing == ["lp_roll_back_agent_action"]
-    for table in sorted(registered - {"lp_roll_back_agent_action"}):
+    assert missing == sorted(_LP_EXCLUDED_TABLES)
+    for table in sorted(registered - _LP_EXCLUDED_TABLES):
         blocks = [b for b in world.blocks.values() if table in b.table_names]
         assert len(blocks) == 1, f"{table} assigned to {len(blocks)} blocks"
 

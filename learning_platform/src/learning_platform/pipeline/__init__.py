@@ -20,6 +20,11 @@ from learning_platform.pipeline.base import (
     UrlToPdfSource,
     VectorIndexer,
 )
+from learning_platform.pipeline.document_loop import (
+    DocumentLoop,
+    LoopDocumentOutput,
+    LoopRunContext,
+)
 from learning_platform.pipeline.event_bus import EventBus, SimpleEventBus
 from learning_platform.pipeline.events import EventType, PipelineEvent
 from learning_platform.pipeline.orchestrator import PipelineOrchestrator, PipelineResult
@@ -41,6 +46,10 @@ __all__ = [
     "StructuralNormalizer",
     "UrlToPdfSource",
     "VectorIndexer",
+    # Document loop
+    "DocumentLoop",
+    "LoopDocumentOutput",
+    "LoopRunContext",
     # Orchestrator
     "PipelineOrchestrator",
     "PipelineResult",

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Protocol, runtime_checkable
 if TYPE_CHECKING:
     from learning_platform.models.annotation import Annotation
     from learning_platform.models.concept import ConceptMap
-    from learning_platform.models.document import CanonicalDocument
+    from learning_platform.models.document import CanonicalDocument, DocumentEnvelope
     from learning_platform.models.knowledge_graph import KnowledgeGraph
     from learning_platform.models.learning_unit import LearningUnit
     from learning_platform.models.page_context import PageContext
@@ -59,7 +59,10 @@ class AbstractParser(Protocol):
     Methods
     -------
     parse(source)
-        Convert a file at *source* into a ``CanonicalDocument``.
+        Convert a file at *source* into a ``DocumentEnvelope`` containing
+        one or more ``CanonicalDocument`` instances. A single document
+        source produces an envelope with exactly one document; scraped
+        sources may produce several.
 
     supports(source)
         Return ``True`` if this adapter can handle the file (by
@@ -71,7 +74,7 @@ class AbstractParser(Protocol):
         this to pick the best adapter when multiple claim support.
     """
 
-    def parse(self, source: str) -> CanonicalDocument: ...
+    def parse(self, source: str) -> DocumentEnvelope: ...
 
     def supports(self, source: str) -> bool: ...
 

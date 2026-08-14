@@ -12,14 +12,15 @@ The orchestrator accepts all stage dependencies via constructor injection
   event and can react (metrics, validation, side-effects).
 
 Page-based pipeline:
-    Parser → CanonicalDocument
-    Normalizer → CanonicalDocument
-    build_page_contexts → list[PageContext]
-    Enricher.enrich_pages → pages (annotations populated)
-    UnitBuilder.build_pages → units (from page-level headings)
-    ConceptExtractor.extract_pages → ConceptMap (from page-level text)
-    GraphBuilder → KnowledgeGraph
-    SequenceBuilder → StudyPlan
+    Parser → DocumentEnvelope
+    DocumentLoop (per document):
+        Normalizer → CanonicalDocument
+        build_page_contexts → list[PageContext]
+        Enricher.enrich_pages → pages (annotations populated)
+        UnitBuilder.build_pages → units (from page-level headings)
+        ConceptExtractor.extract_pages → ConceptMap (from page-level text)
+        GraphBuilder → KnowledgeGraph
+        SequenceBuilder → StudyPlan
 """
 
 from __future__ import annotations
@@ -27,13 +28,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 from uuid import UUID, uuid4
 
-from learning_platform.models.page_context import PageContext, build_page_contexts
+from learning_platform.models.document import DocumentEnvelope
+from learning_platform.pipeline.document_loop import (
+    DocumentLoop,
+    LoopDocumentOutput,
+    LoopRunContext,
+)
 from learning_platform.pipeline.event_bus import EventBus, SimpleEventBus
 from learning_platform.pipeline.events import EventType, PipelineEvent
 from learning_platform.pipeline.plugins import PluginRegistry
@@ -45,11 +51,14 @@ from learning_platform.pipeline.retry import (
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Awaitable, Callable
+
     from learning_platform.models.annotation import Annotation
     from learning_platform.models.concept import ConceptMap
     from learning_platform.models.document import CanonicalDocument
     from learning_platform.models.knowledge_graph import KnowledgeGraph
     from learning_platform.models.learning_unit import LearningUnit
+    from learning_platform.models.page_context import PageContext
     from learning_platform.models.sequence import StudyPlan
     from learning_platform.pipeline.base import (
         AbstractParser,
@@ -74,7 +83,15 @@ _RESUME_START_STAGES: tuple[str, ...] = (
 
 @dataclass(frozen=True)
 class PipelineResult:
-    """Complete output of the processing pipeline."""
+    """Complete output of the processing pipeline.
+
+    The aggregate fields (``document``, ``units``, ``concepts``, ``graph``,
+    ``study_plan``, ``pages``, ``annotations``) describe the *primary*
+    document — the one whose source maps to the requested document id.  When
+    the parser produced an envelope with several documents, every
+    sub-document's full output is carried in ``documents`` so the persistence
+    layer can write one ``lp_documents`` row per sub-document.
+    """
 
     document: CanonicalDocument
     annotations: list[Annotation]
@@ -85,6 +102,7 @@ class PipelineResult:
     pages: list[PageContext] = field(default_factory=list)
     events: list[PipelineEvent] = field(default_factory=list)
     retry_results: dict[str, RetryResult] = field(default_factory=dict)
+    documents: list[LoopDocumentOutput] = field(default_factory=list)
 
 
 @dataclass
@@ -116,6 +134,7 @@ class PipelineOrchestrator:
         plugin_registry: PluginRegistry | None = None,
         retry_policy: RetryPolicy | None = None,
         url_source: UrlToPdfSource | None = None,
+        document_loop: DocumentLoop | None = None,
     ) -> None:
         self._parser = parser
         self._normalizer = normalizer
@@ -128,6 +147,17 @@ class PipelineOrchestrator:
         self._plugin_registry = plugin_registry or PluginRegistry()
         self._retry_policy = retry_policy
         self._url_source = url_source
+        self._loop = document_loop or DocumentLoop(
+            normalizer=normalizer,
+            enricher=enricher,
+            unit_builder=unit_builder,
+            concept_extractor=concept_extractor,
+            graph_builder=graph_builder,
+            sequence_builder=sequence_builder,
+            event_bus=self._event_bus,
+            plugin_registry=self._plugin_registry,
+            retry_policy=retry_policy,
+        )
 
     @staticmethod
     def _is_http_url(source: str) -> bool:
@@ -148,9 +178,11 @@ class PipelineOrchestrator:
         configured, an http(s) URL. URL sources are scraped to a local PDF
         before the parser stage runs.
 
-        Uses page-based processing: after normalization, nodes are grouped
-        by page into ``PageContext`` objects.  The enricher, unit builder,
-        and concept extractor all operate on page-level groupings.
+        The parser produces a ``DocumentEnvelope``; the ``DocumentLoop`` runs
+        the page-based sub-flow (normalizer through sequence builder) once per
+        contained document.  The returned ``PipelineResult`` carries the
+        primary document's output in its aggregate fields and every
+        sub-document's output in ``documents``.
         """
         run_state = _RunState(pipeline_id=uuid4())
         collector = self._make_event_collector(run_state)
@@ -164,42 +196,19 @@ class PipelineOrchestrator:
 
         try:
             parser_source = self._resolve_source(source)
-            document = self._run_stage("parser", self._parser.parse, run_state, parser_source)
+            envelope = self._run_parser_stage(parser_source, run_state)
 
-            document = self._run_stage(
-                "normalizer", self._normalizer.normalize, run_state, document
+            loop_ctx = LoopRunContext(pipeline_id=run_state.pipeline_id)
+            documents = self._loop.run(envelope, loop_ctx)
+
+            primary = self._select_primary(documents, source)
+            pages, units, concepts, graph, study_plan = (
+                primary.pages,
+                primary.units,
+                primary.concepts,
+                primary.graph,
+                primary.study_plan,
             )
-
-            # Build page contexts from normalized document
-            pages = self._run_stage("page_grouping", build_page_contexts, run_state, document)
-
-            # Page-aware enrichment
-            pages = self._run_stage("enricher", self._enricher.enrich_pages, run_state, pages)
-
-            # Page-aware unit building
-            units = self._run_stage(
-                "unit_builder", self._unit_builder.build_pages, run_state, pages
-            )
-
-            # Page-aware concept extraction
-            concepts = self._run_stage(
-                "concept_extractor",
-                self._concept_extractor.extract_pages,
-                run_state,
-                pages,
-                units,
-            )
-
-            graph = self._run_stage(
-                "graph_builder", self._graph_builder.build, run_state, units, concepts
-            )
-
-            study_plan = self._run_stage(
-                "sequence_builder", self._sequence_builder.build, run_state, graph
-            )
-
-            # Aggregate annotations from all pages
-            annotations: list[Annotation] = [ann for p in pages for ann in p.annotations]
 
             elapsed = time.monotonic() - pipeline_start
             self._emit(
@@ -211,13 +220,16 @@ class PipelineOrchestrator:
                     "concepts": len(concepts.concepts),
                     "graph_nodes": len(graph.nodes),
                     "lessons": study_plan.total_lessons,
+                    "documents": len(documents),
                     "elapsed_seconds": elapsed,
                 },
                 run_state.pipeline_id,
             )
 
             _LOG.info(
-                "Pipeline complete: %d pages, %d units, %d concepts, %d graph nodes, %d lessons",
+                "Pipeline complete: %d documents, %d pages, %d units, %d concepts, "
+                "%d graph nodes, %d lessons",
+                len(documents),
                 len(pages),
                 len(units),
                 len(concepts.concepts),
@@ -226,8 +238,8 @@ class PipelineOrchestrator:
             )
 
             return PipelineResult(
-                document=document,
-                annotations=annotations,
+                document=primary.document,
+                annotations=primary.annotations,
                 units=units,
                 concepts=concepts,
                 graph=graph,
@@ -235,6 +247,7 @@ class PipelineOrchestrator:
                 pages=pages,
                 events=list(run_state.events),
                 retry_results=dict(run_state.retry_results),
+                documents=documents,
             )
 
         except Exception as exc:
@@ -326,150 +339,39 @@ class PipelineOrchestrator:
         pipeline_start = time.monotonic()
 
         try:
-            pages: list[PageContext] = []
+            loop_ctx = LoopRunContext(pipeline_id=run_state.pipeline_id)
 
             if start_stage == "parser":
                 parser_source = await asyncio.to_thread(self._resolve_source, source)
-                document = await self._run_stage_async(
-                    "parser", self._parser.parse, run_state, parser_source
-                )
-
-                document = await self._run_stage_async(
-                    "normalizer",
-                    self._normalizer.normalize,
-                    run_state,
-                    document,
-                )
-                await self._invoke_checkpoint_hook(
-                    checkpoint_hook,
-                    "normalizer",
-                    {"document": document},
-                )
-
-                pages = await self._run_stage_async(
-                    "page_grouping", build_page_contexts, run_state, document
-                )
-
-                pages = await self._run_stage_async(
-                    "enricher", self._enricher.enrich_pages, run_state, pages
-                )
-
-                units = await self._run_stage_async(
-                    "unit_builder", self._unit_builder.build_pages, run_state, pages
-                )
-
-                concepts = await self._run_stage_async(
-                    "concept_extractor",
-                    self._concept_extractor.extract_pages,
-                    run_state,
-                    pages,
-                    units,
-                )
-
-                annotations = [ann for p in pages for ann in p.annotations]
-                await self._invoke_checkpoint_hook(
-                    checkpoint_hook,
-                    "concept_extractor",
-                    {
-                        "document": document,
-                        "units": units,
-                        "annotations": annotations,
-                        "concepts": concepts,
-                    },
-                )
-            elif start_stage == "page_grouping":
-                if resume_document is None:
-                    raise ValueError("resume_document is required when start_stage=page_grouping")
-
-                document = resume_document
-                pages = await self._run_stage_async(
-                    "page_grouping", build_page_contexts, run_state, document
-                )
-
-                pages = await self._run_stage_async(
-                    "enricher", self._enricher.enrich_pages, run_state, pages
-                )
-
-                units = await self._run_stage_async(
-                    "unit_builder", self._unit_builder.build_pages, run_state, pages
-                )
-
-                concepts = await self._run_stage_async(
-                    "concept_extractor",
-                    self._concept_extractor.extract_pages,
-                    run_state,
-                    pages,
-                    units,
-                )
-
-                annotations = [ann for p in pages for ann in p.annotations]
-                await self._invoke_checkpoint_hook(
-                    checkpoint_hook,
-                    "concept_extractor",
-                    {
-                        "document": document,
-                        "units": units,
-                        "annotations": annotations,
-                        "concepts": concepts,
-                    },
-                )
-            elif start_stage == "graph_builder":
-                if resume_document is None:
-                    raise ValueError("resume_document is required when start_stage=graph_builder")
-                if resume_units is None or resume_concepts is None:
-                    raise ValueError(
-                        "resume_units and resume_concepts are required when "
-                        "start_stage=graph_builder"
-                    )
-
-                document = resume_document
-                units = list(resume_units)
-                concepts = resume_concepts
-                annotations = list(resume_annotations or [])
-            else:
-                if resume_document is None:
-                    raise ValueError(
-                        "resume_document is required when start_stage=sequence_builder"
-                    )
-                if resume_units is None or resume_concepts is None or resume_graph is None:
-                    raise ValueError(
-                        "resume_units, resume_concepts, and resume_graph are required when "
-                        "start_stage=sequence_builder"
-                    )
-
-                document = resume_document
-                units = list(resume_units)
-                concepts = resume_concepts
-                annotations = list(resume_annotations or [])
-
-            if start_stage != "sequence_builder":
-                graph = await self._run_stage_async(
-                    "graph_builder",
-                    self._graph_builder.build,
-                    run_state,
-                    units,
-                    concepts,
-                )
-                await self._invoke_checkpoint_hook(
-                    checkpoint_hook,
-                    "graph_builder",
-                    {
-                        "document": document,
-                        "units": units,
-                        "annotations": annotations,
-                        "concepts": concepts,
-                        "graph": graph,
-                    },
+                envelope = await self._run_parser_stage_async(parser_source, run_state)
+                documents = await self._loop.run_async(
+                    envelope,
+                    loop_ctx,
+                    checkpoint_hook=checkpoint_hook,
                 )
             else:
-                graph = resume_graph
-                assert graph is not None
+                if resume_document is None:
+                    raise ValueError(f"resume_document is required when start_stage={start_stage}")
+                documents = [
+                    await self._loop.run_async_resumable(
+                        resume_document,
+                        loop_ctx,
+                        start_stage=start_stage,
+                        resume_units=resume_units,
+                        resume_annotations=resume_annotations,
+                        resume_concepts=resume_concepts,
+                        resume_graph=resume_graph,
+                        checkpoint_hook=checkpoint_hook,
+                    )
+                ]
 
-            study_plan = await self._run_stage_async(
-                "sequence_builder",
-                self._sequence_builder.build,
-                run_state,
-                graph,
+            primary = self._select_primary(documents, source)
+            pages, units, concepts, graph, study_plan = (
+                primary.pages,
+                primary.units,
+                primary.concepts,
+                primary.graph,
+                primary.study_plan,
             )
 
             elapsed = time.monotonic() - pipeline_start
@@ -482,13 +384,16 @@ class PipelineOrchestrator:
                     "concepts": len(concepts.concepts),
                     "graph_nodes": len(graph.nodes),
                     "lessons": study_plan.total_lessons,
+                    "documents": len(documents),
                     "elapsed_seconds": elapsed,
                 },
                 run_state.pipeline_id,
             )
 
             _LOG.info(
-                "Pipeline complete: %d pages, %d units, %d concepts, %d graph nodes, %d lessons",
+                "Pipeline complete: %d documents, %d pages, %d units, %d concepts, "
+                "%d graph nodes, %d lessons",
+                len(documents),
                 len(pages),
                 len(units),
                 len(concepts.concepts),
@@ -497,8 +402,8 @@ class PipelineOrchestrator:
             )
 
             return PipelineResult(
-                document=document,
-                annotations=annotations,
+                document=primary.document,
+                annotations=primary.annotations,
                 units=units,
                 concepts=concepts,
                 graph=graph,
@@ -506,6 +411,7 @@ class PipelineOrchestrator:
                 pages=pages,
                 events=list(run_state.events),
                 retry_results=dict(run_state.retry_results),
+                documents=documents,
             )
 
         except Exception as exc:
@@ -519,44 +425,32 @@ class PipelineOrchestrator:
         finally:
             self._event_bus.unsubscribe(collector)
 
-    @staticmethod
-    async def _invoke_checkpoint_hook(
-        checkpoint_hook: Callable[[str, dict[str, Any]], Awaitable[None] | None] | None,
-        stage_name: str,
-        payload: dict[str, Any],
-    ) -> None:
-        if checkpoint_hook is None:
-            return
-        maybe_awaitable = checkpoint_hook(stage_name, payload)
-        if asyncio.iscoroutine(maybe_awaitable):
-            await maybe_awaitable
-
-    def _run_stage(self, stage_name: str, fn: Any, run_state: _RunState, *args: Any) -> Any:
-        """Run a single stage with logging, events, and optional retry."""
+    def _run_parser_stage(self, parser_source: str, run_state: _RunState) -> DocumentEnvelope:
+        """Run the parser stage (the only stage outside the document loop)."""
         self._emit(
             EventType.STAGE_STARTED,
-            stage_name,
-            {"stage": stage_name},
+            "parser",
+            {"stage": "parser"},
             run_state.pipeline_id,
         )
-        _LOG.info("Stage: %s — started", stage_name)
+        _LOG.info("Stage: parser — started")
         stage_start = time.monotonic()
 
         if self._retry_policy is not None and self._retry_policy.max_retries > 0:
             retrier = with_retry(
-                fn,
+                self._parser.parse,
                 policy=self._retry_policy,
-                stage_name=stage_name,
+                stage_name="parser",
                 event_fn=self._event_bus.publish,
                 pipeline_id=run_state.pipeline_id,
             )
-            result: RetryResult = retrier(*args)
-            run_state.retry_results[stage_name] = result
+            result: RetryResult = retrier(parser_source)
+            run_state.retry_results["parser"] = result
 
             if result.error is not None:
                 self._emit(
                     EventType.STAGE_FAILED,
-                    stage_name,
+                    "parser",
                     {
                         "error": str(result.error),
                         "attempts": result.attempts,
@@ -568,51 +462,47 @@ class PipelineOrchestrator:
 
             value = result.value
         else:
-            value = fn(*args)
+            value = self._parser.parse(parser_source)
 
         elapsed = time.monotonic() - stage_start
         self._emit(
             EventType.STAGE_COMPLETED,
-            stage_name,
+            "parser",
             {"elapsed_seconds": elapsed},
             run_state.pipeline_id,
         )
-        _LOG.info("Stage: %s — completed in %.3fs", stage_name, elapsed)
+        _LOG.info("Stage: parser — completed in %.3fs", elapsed)
 
-        return value
+        return self._coerce_envelope(value)
 
-    async def _run_stage_async(
-        self,
-        stage_name: str,
-        fn: Any,
-        run_state: _RunState,
-        *args: Any,
-    ) -> Any:
-        """Run a single stage asynchronously with non-blocking retries."""
+    async def _run_parser_stage_async(
+        self, parser_source: str, run_state: _RunState
+    ) -> DocumentEnvelope:
+        """Run the parser stage asynchronously with non-blocking retries."""
         self._emit(
             EventType.STAGE_STARTED,
-            stage_name,
-            {"stage": stage_name},
+            "parser",
+            {"stage": "parser"},
             run_state.pipeline_id,
         )
-        _LOG.info("Stage: %s — started", stage_name)
+        _LOG.info("Stage: parser — started")
         stage_start = time.monotonic()
 
         if self._retry_policy is not None and self._retry_policy.max_retries > 0:
             retrier = with_retry_async(
-                fn,
+                self._parser.parse,
                 policy=self._retry_policy,
-                stage_name=stage_name,
+                stage_name="parser",
                 event_fn=self._event_bus.publish,
                 pipeline_id=run_state.pipeline_id,
             )
-            result: RetryResult = await retrier(*args)
-            run_state.retry_results[stage_name] = result
+            result: RetryResult = await retrier(parser_source)
+            run_state.retry_results["parser"] = result
 
             if result.error is not None:
                 self._emit(
                     EventType.STAGE_FAILED,
-                    stage_name,
+                    "parser",
                     {
                         "error": str(result.error),
                         "attempts": result.attempts,
@@ -624,18 +514,45 @@ class PipelineOrchestrator:
 
             value = result.value
         else:
-            value = await asyncio.to_thread(fn, *args)
+            value = await asyncio.to_thread(self._parser.parse, parser_source)
 
         elapsed = time.monotonic() - stage_start
         self._emit(
             EventType.STAGE_COMPLETED,
-            stage_name,
+            "parser",
             {"elapsed_seconds": elapsed},
             run_state.pipeline_id,
         )
-        _LOG.info("Stage: %s — completed in %.3fs", stage_name, elapsed)
+        _LOG.info("Stage: parser — completed in %.3fs", elapsed)
 
-        return value
+        return self._coerce_envelope(value)
+
+    @staticmethod
+    def _coerce_envelope(value: Any) -> DocumentEnvelope:
+        """Normalize a parser result into a ``DocumentEnvelope``.
+
+        Parsers that still return a bare ``CanonicalDocument`` are wrapped in
+        a single-document envelope so the ``DocumentLoop`` can treat every
+        parser output uniformly.
+        """
+        if isinstance(value, DocumentEnvelope):
+            return value
+        return DocumentEnvelope(documents=[value])
+
+    @staticmethod
+    def _select_primary(documents: list[LoopDocumentOutput], source: str) -> LoopDocumentOutput:
+        """Pick the sub-document whose source maps to the requested *source*.
+
+        The primary document's output fills ``PipelineResult``'s aggregate
+        fields.  For single-document runs this is trivially the only output.
+        """
+        if len(documents) == 1:
+            return documents[0]
+        requested = str(Path(source).resolve())
+        for output in documents:
+            if str(Path(output.document.source).resolve()) == requested:
+                return output
+        return documents[0]
 
     def _emit(
         self,

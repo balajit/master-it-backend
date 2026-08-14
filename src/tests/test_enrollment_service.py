@@ -23,7 +23,12 @@ class TestResolveSourceDocumentLpUuid:
         source_document_id = "8b3f8683-d93d-f16c-0243-e02cf35d0c82"
 
         async def _run() -> UUID:
-            return await _resolve_source_document_lp_uuid(source_document_id)
+            with patch(
+                "services.enrollment.get_document",
+                new_callable=AsyncMock,
+                return_value=None,
+            ):
+                return await _resolve_source_document_lp_uuid(source_document_id)
 
         resolved = asyncio.run(_run())
         assert resolved == UUID(source_document_id)

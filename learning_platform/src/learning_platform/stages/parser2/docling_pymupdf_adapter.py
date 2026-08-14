@@ -17,6 +17,7 @@ from pathlib import Path
 from learning_platform import DocumentNode
 from learning_platform.models.document import (
     CanonicalDocument,
+    DocumentEnvelope,
     DocumentMetadata,
 )
 from learning_platform.stages.parser2.docling_node_mapper import build_document_tree
@@ -69,8 +70,8 @@ class Parser2Adapter:
     The adapter satisfies the ``AbstractParser`` protocol.
     """
 
-    def parse(self, source: str) -> CanonicalDocument:
-        """Convert *source* into a ``CanonicalDocument``.
+    def parse(self, source: str) -> DocumentEnvelope:
+        """Convert *source* into a ``DocumentEnvelope``.
 
         Parameters
         ----------
@@ -79,8 +80,8 @@ class Parser2Adapter:
 
         Returns
         -------
-        CanonicalDocument
-            The parsed document with canonical node structure.
+        DocumentEnvelope
+            An envelope containing the parsed canonical document.
         """
         _LOG.info("Parser2Adapter.parse: %s", source)
 
@@ -110,7 +111,7 @@ class Parser2Adapter:
 
         doc.rebuild_index()
 
-        return doc
+        return DocumentEnvelope(source=str(source), documents=[doc])
 
 
     def supports(self, source: str) -> bool:

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from learning_platform.models.document import (
     CanonicalDocument,
+    DocumentEnvelope,
     DocumentMetadata,
     DocumentNode,
     Paragraph,
@@ -45,8 +46,8 @@ class MinerUAdapter:
 
     # ── AbstractParser Protocol ───────────────────────────────────────────
 
-    def parse(self, source: str) -> CanonicalDocument:
-        """Convert *source* into a ``CanonicalDocument`` via MinerU.
+    def parse(self, source: str) -> DocumentEnvelope:
+        """Convert *source* into a ``DocumentEnvelope`` via MinerU.
 
         .. warning::
             MinerU internals are NOT implemented. This stub returns a
@@ -59,7 +60,7 @@ class MinerUAdapter:
             source=SourceLocation(file=source),
         )
 
-        return CanonicalDocument(
+        document = CanonicalDocument(
             source=str(source),
             title=Path(source).stem,
             metadata=DocumentMetadata(
@@ -67,6 +68,7 @@ class MinerUAdapter:
             ),
             nodes=[root],
         )
+        return DocumentEnvelope(source=str(source), documents=[document])
 
     def supports(self, source: str) -> bool:
         """Return ``True`` if *source* has a MinerU-supported extension."""

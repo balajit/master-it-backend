@@ -20,7 +20,15 @@ from learning_platform.agentic_ops.reporting.rp_models import (
 
 # ``lp_*`` tables that exist in the ORM metadata but are deliberately not part
 # of study-plan creation reporting.
-_LP_EXCLUDED_TABLES = frozenset({"lp_roll_back_agent_action"})
+_LP_EXCLUDED_TABLES = frozenset(
+    {
+        # diagnostics/undo bookkeeping — not reportable study-plan data
+        "lp_roll_back_agent_action",
+        # course-content shelf grouping — a container, not reporting data
+        "lp_book_shelf",
+        "lp_book_shelf_documents",
+    }
+)
 
 AnchorStep = tuple[LinkSpec, str, str]
 """A LEFT JOIN step: (link, neighbor_table, direction). direction is 'up' or 'down'."""

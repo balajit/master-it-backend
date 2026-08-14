@@ -1,11 +1,12 @@
 """ORM models for the canonical book structure.
 
 Tables (all singular names):
-    lp_book_shelf    - one row per course_id
-    lp_book_chapter  — one row per chapter in a document
-    lp_book_lesson   — one row per lesson, FK to chapter
-    lp_book_page     — one row per page slice, FK to lesson
-    lp_book_item     — one row per content block, FK to page
+    lp_book_shelf            - one row per course_id
+    lp_book_shelf_documents  - many-to-many link between shelf and documents
+    lp_book_chapter          — one row per chapter in a document
+    lp_book_lesson           — one row per lesson, FK to chapter
+    lp_book_page             — one row per page slice, FK to lesson
+    lp_book_item             — one row per content block, FK to page
 """
 
 from __future__ import annotations
@@ -105,4 +106,20 @@ class BookShelfRow(Base):
     )
     updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), onupdate=func.now(), nullable=True
+    )
+
+
+class BookShelfDocumentRow(Base):
+    """Many-to-many link between a book shelf and its documents (lp_ domain)."""
+
+    __tablename__ = "lp_book_shelf_documents"
+
+    shelf_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_book_shelf.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_documents.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -278,6 +278,11 @@ class TestCourseStudyPlan:
                     new_callable=AsyncMock,
                 ) as mock_get_by_course,
                 patch(
+                    "routers.courses.get_lessons_by_titles_for_course",
+                    new_callable=AsyncMock,
+                    return_value=[],
+                ),
+                patch(
                     "routers.courses.get_sections_by_ids", new_callable=AsyncMock
                 ) as mock_sections,
                 patch(

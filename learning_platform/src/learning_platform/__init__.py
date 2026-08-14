@@ -27,7 +27,7 @@ from learning_platform.cache import PipelineCache, pipeline_cache
 # ── Core domain models ───────────────────────────────────────────────────────
 from learning_platform.models.annotation import Annotation
 from learning_platform.models.concept import Concept, ConceptMap, ConceptRelationship
-from learning_platform.models.document import CanonicalDocument, DocumentNode
+from learning_platform.models.document import CanonicalDocument, DocumentEnvelope, DocumentNode
 from learning_platform.models.knowledge_graph import KnowledgeGraph
 from learning_platform.models.learning_unit import LearningUnit, NodeRef
 from learning_platform.models.page_context import PageContext, build_page_contexts
@@ -101,6 +101,7 @@ __all__ = [
     "Concept",
     "ConceptMap",
     "ConceptRelationship",
+    "DocumentEnvelope",
     "DocumentNode",
     "KnowledgeGraph",
     "LearningUnit",

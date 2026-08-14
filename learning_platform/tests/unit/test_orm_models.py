@@ -6,6 +6,11 @@ import uuid
 
 from learning_platform.infrastructure.persistence.models.annotation import AnnotationRow
 from learning_platform.infrastructure.persistence.models.base import Base
+from learning_platform.infrastructure.persistence.models.book import (
+    BookChapterRow,
+    BookShelfDocumentRow,
+    BookShelfRow,
+)
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow
 from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRelationshipRow,
@@ -50,6 +55,8 @@ class TestBase:
             "lp_book_lesson",
             "lp_book_page",
             "lp_book_process",
+            "lp_book_shelf",
+            "lp_book_shelf_documents",
             "lp_checkpoints",
             "lp_concept_relationships",
             "lp_concepts",
@@ -75,7 +82,45 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 31
+        assert len(Base.metadata.tables) == 33
+
+
+class TestBookShelfRow:
+    def test_table_name(self) -> None:
+        assert BookShelfRow.__tablename__ == "lp_book_shelf"
+
+    def test_construction(self) -> None:
+        row = BookShelfRow(
+            id=uuid.uuid4(),
+            name="Math 101",
+            course_id=uuid.uuid4(),
+        )
+        assert row.name == "Math 101"
+        assert row.course_id is not None
+
+
+class TestBookShelfDocumentRow:
+    def test_table_name(self) -> None:
+        assert BookShelfDocumentRow.__tablename__ == "lp_book_shelf_documents"
+
+    def test_composite_primary_key(self) -> None:
+        table = BookShelfDocumentRow.__table__
+        pk_columns = [col.name for col in table.primary_key.columns]
+        assert pk_columns == ["shelf_id", "document_id"]
+
+    def test_foreign_keys_cascade(self) -> None:
+        table = BookShelfDocumentRow.__table__
+        fk_by_target = {fk.target_fullname: fk for fk in table.foreign_keys}
+        assert fk_by_target["lp_book_shelf.id"].ondelete == "CASCADE"
+        assert fk_by_target["lp_documents.id"].ondelete == "CASCADE"
+
+    def test_construction(self) -> None:
+        row = BookShelfDocumentRow(
+            shelf_id=uuid.uuid4(),
+            document_id=uuid.uuid4(),
+        )
+        assert row.shelf_id is not None
+        assert row.document_id is not None
 
 
 class TestCanonicalDocumentRow:

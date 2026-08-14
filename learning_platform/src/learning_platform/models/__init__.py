@@ -23,7 +23,7 @@ from learning_platform.models.book import (
     TextItem,
 )
 from learning_platform.models.concept import Concept, ConceptMap, ConceptRelationship
-from learning_platform.models.document import CanonicalDocument, DocumentNode
+from learning_platform.models.document import CanonicalDocument, DocumentEnvelope, DocumentNode
 from learning_platform.models.knowledge_graph import GraphEdge, GraphNode, KnowledgeGraph
 from learning_platform.models.learning_unit import LearningUnit, NodeRef
 from learning_platform.models.page_context import PageContext, build_page_contexts
@@ -43,6 +43,7 @@ __all__ = [
     "ConceptMap",
     "ConceptRelationship",
     "ContentItem",
+    "DocumentEnvelope",
     "DocumentNode",
     "EquationItem",
     "FormAreaItem",

@@ -32,6 +32,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from learning_platform.api.deps import get_pipeline_orchestrator, get_session_factory
 from learning_platform.cache import pipeline_cache
+from learning_platform.pipeline.document_loop import LoopDocumentOutput
 from learning_platform.pipeline.events import EventType, PipelineEvent
 from learning_platform.pipeline.orchestrator import PipelineOrchestrator, PipelineResult
 
@@ -262,14 +263,41 @@ class LearningPlatformService:
             graph_repo = KnowledgeGraphRepository(session)
             plan_repo = StudyPlanRepository(session)
 
-            await self._delete_existing_artifacts(doc_id_uuid, session)
+            # ── Persist every sub-document from the envelope ─────────────
+            # The primary document (the one whose source maps to the
+            # requested file) keeps the caller-supplied doc id; secondary
+            # documents get stable ids derived from their own sources.
+            outputs: list[LoopDocumentOutput] = list(result.documents)
+            if not outputs:
+                outputs = [
+                    LoopDocumentOutput(
+                        document=result.document,
+                        pages=result.pages,
+                        units=result.units,
+                        concepts=result.concepts,
+                        graph=result.graph,
+                        study_plan=result.study_plan,
+                        annotations=result.annotations,
+                    )
+                ]
 
-            await doc_repo.save_document(result.document, doc_id=doc_id_uuid, owner_sub=owner_sub)
-            await unit_repo.save_all_units(result.units, doc_id_uuid)
-            await ann_repo.save_all_annotations(result.annotations, doc_id_uuid)
-            await concept_repo.save_concept_map(result.concepts, doc_id_uuid)
-            await graph_repo.save_graph(result.graph, doc_id_uuid)
-            await plan_repo.save_plan(result.study_plan, doc_id_uuid)
+            seen_ids: set[UUID] = set()
+            for output in outputs:
+                if output.document is result.document:
+                    doc_id = doc_id_uuid
+                else:
+                    doc_id = UUID(stable_doc_id(output.document.source)[:32])
+                if doc_id in seen_ids:
+                    continue
+                seen_ids.add(doc_id)
+
+                await self._delete_existing_artifacts(doc_id, session)
+                await doc_repo.save_document(output.document, doc_id=doc_id, owner_sub=owner_sub)
+                await unit_repo.save_all_units(output.units, doc_id)
+                await ann_repo.save_all_annotations(output.annotations, doc_id)
+                await concept_repo.save_concept_map(output.concepts, doc_id)
+                await graph_repo.save_graph(output.graph, doc_id)
+                await plan_repo.save_plan(output.study_plan, doc_id)
 
             if collected:
                 await self._persist_pipeline_logs(
