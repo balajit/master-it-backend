@@ -22,12 +22,4 @@ class Shelf(BaseModel):
     metadata: Dict[str, Any] = Field(default_factory=dict)
 
 
-class DocumentEnvelope(BaseModel):
-    """
-    The output payload of the Document Processing Pipeline.
-    Contains one or more CanonicalDocuments produced during ingestion.
-    """
-    envelope_id: UUID = Field(default_factory=uuid4)
-    source_url_or_path: str
-    documents: List[CanonicalDocument] = Field(default_factory=list)
 

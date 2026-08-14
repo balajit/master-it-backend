@@ -329,9 +329,13 @@ class LearningPlatformService:
                 book_proc_repo = BookProcessRepository(session)
                 existing = await book_proc_repo.find_by_document_id(str(doc_id_uuid))
                 if existing is not None:
-                    await book_proc_repo.reset_entry(existing)
+                    await book_proc_repo.reset_entry(
+                        existing, document_process_id=document_process_id
+                    )
                 else:
-                    await book_proc_repo.create_entry(str(doc_id_uuid))
+                    await book_proc_repo.create_entry(
+                        str(doc_id_uuid), document_process_id=document_process_id
+                    )
                 await session.commit()
             except Exception as exc:
                 _LOG.warning(

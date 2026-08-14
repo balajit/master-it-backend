@@ -14,7 +14,7 @@ import json
 import logging
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional, List
 from urllib.parse import urljoin, urlparse
 
 from docling.datamodel.base_models import InputFormat
@@ -31,6 +31,7 @@ from playwright.async_api import Error as PlaywrightError
 from playwright.async_api import Page, async_playwright
 from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
+from learning_platform.models.document import DocumentEnvelope
 # Import your Canonical Document Schema
 from learning_platform.models.document import (
     CanonicalDocument,
@@ -61,7 +62,9 @@ from learning_platform.models.document import (
     Link,
 )
 from learning_platform.stages.html_parser import ScraperConfig
+from learning_platform.stages.html_parser.document_partition import DocumentTreePartitioner
 from learning_platform.stages.html_parser.extractor import PageExtractor
+from learning_platform.stages.html_parser.partitioning_strategy import PartitionConfig
 
 _LOG = logging.getLogger(__name__)
 
@@ -680,8 +683,162 @@ async def scrape_page_to_nodes_old(page: Page, url: str) -> list[DocumentNode]:
 # MAIN PIPELINE
 # =====================================================================
 
-
 async def scrape_url_to_canonical_document(
+    url: str,
+    walk_child_pages: bool = True,
+    partition_config: Optional[PartitionConfig] = None,
+) -> DocumentEnvelope:
+    """
+    Scrapes a URL and partitions the extracted hierarchy into a generalized DocumentEnvelope.
+    """
+    partition_config = partition_config or PartitionConfig()
+    partitioner = DocumentTreePartitioner(partition_config)
+
+    async with async_playwright() as p:
+        browser = await p.chromium.launch(headless=True, args=["--ignore-certificate-errors"])
+        try:
+            page = await browser.new_page()
+            site_title = urlparse(url).netloc or "Documentation"
+
+            # ---------------------------------------------------------
+            # 1. Single Page Mode (Backward Compatibility)
+            # ---------------------------------------------------------
+            if not walk_child_pages:
+                nodes = await scrape_page_to_nodes(page, url)
+                if nodes:
+                    page_root = nodes[0]
+                    single_toc = create_toc_node(
+                        entries=[
+                            TableOfContentsEntry(
+                                label=site_title,
+                                page_number=1,
+                                node_id=page_root.id,
+                                indent_level=0,
+                            )
+                        ],
+                        parent_id=page_root.id,
+                    )
+                    nodes.insert(1, single_toc)
+
+                doc = CanonicalDocument(
+                    id=uuid.uuid4(),
+                    source=url,
+                    title=site_title,
+                    metadata=DocumentMetadata(title=site_title, file_type="web_scrape"),
+                    nodes=nodes,
+                )
+                doc.rebuild_index()
+
+                return DocumentEnvelope(
+                    envelope_id=uuid.uuid4(),
+                    source_url_or_path=url,
+                    documents=[doc],
+                )
+
+            # ---------------------------------------------------------
+            # 2. Universal Navigation Discovery
+            # ---------------------------------------------------------
+            tree = await discover_universal_structure(page, url)
+
+            # ---------------------------------------------------------
+            # 3. Resolve Book Specifications via Partition Strategy
+            # ---------------------------------------------------------
+            partition_specs = partitioner.partition_tree(tree, site_title)
+
+            # ---------------------------------------------------------
+            # 4. Scrape & Build Canonical Documents
+            # ---------------------------------------------------------
+            semaphore = asyncio.Semaphore(4)
+
+            async def scrape_single_item(item_url: str) -> List[DocumentNode]:
+                async with semaphore:
+                    ctx_page = await browser.new_page()
+                    try:
+                        return await scrape_page_to_nodes(ctx_page, item_url)
+                    except Exception as e:
+                        _LOG.warning("Failed to extract nodes from %s: %s", item_url, e)
+                        return []
+                    finally:
+                        await ctx_page.close()
+
+            canonical_documents: List[CanonicalDocument] = []
+
+            for spec in partition_specs:
+                book_root_id = uuid.uuid4()
+                book_root = DocumentNode(
+                    id=book_root_id,
+                    parent_id=None,
+                    content=Paragraph(
+                        type="paragraph",
+                        text=StyledText(runs=[TextRun(text=f"Book Root: {spec.title}")]),
+                    ),
+                    level=0,
+                    page=1,
+                )
+
+                book_nodes: List[DocumentNode] = [book_root]
+                group_toc_entries: List[TableOfContentsEntry] = []
+
+                # Determine the primary source URL for this specific book
+                # Falls back to root entry URL if spec.pages happens to be empty
+                book_source_url = spec.pages[0]["url"] if spec.pages else url
+
+                # Scrape pages in spec concurrently
+                page_tasks = [scrape_single_item(pg["url"]) for pg in spec.pages]
+                extracted_pages = await asyncio.gather(*page_tasks)
+
+                for pg_info, page_nodes in zip(spec.pages, extracted_pages):
+                    if not page_nodes:
+                        continue
+
+                    pg_title = pg_info.get("title", "Page")
+                    page_root = page_nodes[0]
+                    page_root.parent_id = book_root_id
+
+                    group_toc_entries.append(
+                        TableOfContentsEntry(
+                            label=pg_title,
+                            node_id=page_root.id,
+                            indent_level=0,
+                        )
+                    )
+                    book_nodes.extend(page_nodes)
+
+                if group_toc_entries:
+                    group_toc_node = create_toc_node(group_toc_entries, parent_id=book_root_id)
+                    book_nodes.insert(1, group_toc_node)
+
+                # Post-Processing: Node Threshold Slice Guard
+                # If a spec produced too many nodes (e.g., > 500), chunk into sub-documents
+                if len(book_nodes) > partition_config.max_nodes_per_book:
+                    _LOG.info("Book '%s' exceeded max node threshold (%d nodes). Splitting...", spec.title, len(book_nodes))
+                    # Optionally split here or tag metadata for downstream processing
+
+                doc = CanonicalDocument(
+                    id=uuid.uuid4(),
+                    source=book_source_url,
+                    title=spec.title,
+                    metadata=DocumentMetadata(
+                        title=spec.title,
+                        file_type="web_scrape",
+                        extra={"unit": spec.unit_title, "group": spec.group_title, "root_entry_url": url},
+                    ),
+                    nodes=book_nodes,
+                )
+                doc.rebuild_index()
+                canonical_documents.append(doc)
+
+            # Package into Document Envelope
+            return DocumentEnvelope(
+                envelope_id=uuid.uuid4(),
+                source_url_or_path=url,
+                documents=canonical_documents,
+            )
+
+        finally:
+            await browser.close()
+
+async def scrape_url_to_canonical_document_old(
     url: str, walk_child_pages: bool = True
 ) -> CanonicalDocument:
     """Scrapes a URL into a unified CanonicalDocument with multi-level TOC generation."""

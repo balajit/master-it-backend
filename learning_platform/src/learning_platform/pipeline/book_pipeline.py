@@ -49,7 +49,9 @@ class BookPipeline:
         self._image_repo = DocumentImageRepository(session)
         self._agent_process_repo = AgentProcessRepository(session)
 
-    async def run(self, document_id: UUID) -> CanonicalBook:
+    async def run(
+        self, document_id: UUID, document_process_id: UUID | None = None
+    ) -> CanonicalBook:
         """Run the book assembly pipeline for a document.
 
         Raises:
@@ -80,6 +82,12 @@ class BookPipeline:
 
         book = self._assembler.assemble(units, document)
 
+        if not book.chapters:
+            raise ValueError(
+                f"Book assembly produced no chapters for document {document_id} "
+                f"({len(units)} units)"
+            )
+
         # Use model_copy for Pydantic v2 to stamp the correct document_id
         book = book.model_copy(update={"document_id": document_id})
 
@@ -91,7 +99,9 @@ class BookPipeline:
         )
 
         # Enqueue Pipeline 3 (Agent Pipeline)
-        await self._agent_process_repo.create_entry(str(document_id))
+        await self._agent_process_repo.create_entry(
+            str(document_id), document_process_id=document_process_id
+        )
         _LOG.info(
             "BookPipeline: enqueued agent_process job for document %s",
             document_id,

@@ -27,7 +27,7 @@ async def main():
             print("\n--- Triggering Live Async Structural Context Sweep ---")
             # Step 2: Await our bidirectional tree data crawl
             complete_dataset = await tree_crawler.fetch_full_tree_context(session,
-                start_table="lp_learning_units", start_ids=['6cab3555-aff3-4c76-89d8-7b3b86b83af3', 'b1144623-20ad-4d28-8e31-8f80f6a6d6e4']
+                start_table="lp_document_process", start_ids=['9d0d75e4-4a80-4499-a864-b73d8d49df9a', 'b1144623-20ad-4d28-8e31-8f80f6a6d6e4']
             )
 
             print("\n📬 --- Extraction Payload Summary ---")

@@ -488,8 +488,12 @@
               "url": "https://platform.claude.com/docs/en/manage-claude/compliance-activity-feed"
             },
             {
-              "title": "Chats, files, projects, and sessions",
+              "title": "Chats, files, and projects",
               "url": "https://platform.claude.com/docs/en/manage-claude/compliance-content-data"
+            },
+            {
+              "title": "Session transcripts",
+              "url": "https://platform.claude.com/docs/en/manage-claude/compliance-sessions"
             },
             {
               "title": "Design your integration",

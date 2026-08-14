@@ -818,9 +818,24 @@ class CanonicalDocument(BaseModel):
         This method supports both:
         1. Fully nested trees (where node.children are populated).
         2. Flat node lists linked only by node.parent_id pointers.
+
+        Nested trees keep their existing parent/child structure intact; flat
+        lists have children reconstructed from ``parent_id`` pointers.
         """
         if not self.nodes:
             self.node_map.clear()
+            return
+
+        # Flatten nested children first so node_map covers every node.
+        all_nodes: list[DocumentNode] = []
+        for node in self.nodes:
+            self._collect_nodes(node, all_nodes)
+
+        if len(all_nodes) > len(self.nodes):
+            # Nested tree: preserve the existing structure, rebuild the flat
+            # index (pre-order) and the node_map lookup.
+            self.node_map = {node.id: node for node in all_nodes}
+            self.nodes = all_nodes
             return
 
         # Step 1: Rebuild node_map lookup table
@@ -932,6 +947,7 @@ class DocumentEnvelope(BaseModel):
         The canonical documents contained in the envelope.
     """
 
+    id: UUID = Field(default_factory=uuid4)
     source: str = ""
     documents: list[CanonicalDocument] = Field(default_factory=list)
 

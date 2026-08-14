@@ -34,6 +34,7 @@ from learning_platform.models.document import (
     DocumentNode,
     Heading,
     HeadingLevel,
+    Paragraph,
     StyledText,
     TextRun,
 )
@@ -52,6 +53,7 @@ from learning_platform.models.sequence import (
     Milestone,
     StudyPlan,
 )
+from learning_platform.stages.book_assembler.assembler import BookAssembler
 
 # ── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -177,6 +179,52 @@ class TestDocumentRepository:
         assert loaded is not None
         assert loaded.source == "test.pdf"
         assert loaded.title == "Test"
+
+    async def test_save_and_find_preserves_nested_tree_for_book_assembly(
+        self, session: AsyncSession
+    ) -> None:
+        """Nested documents (the pipeline's persisted shape) survive round-trip.
+
+        Regression: ``CanonicalDocument.rebuild_index()`` cleared nested
+        children on read, leaving a 1-node document, so ``BookAssembler``
+        produced a 0-chapter book.
+        """
+        doc_id = uuid.uuid4()
+        grandchild = DocumentNode(
+            id=uuid.uuid4(),
+            page=1,
+            seq=1,
+            parent_id=uuid.uuid4(),
+            content=Paragraph(text=StyledText(runs=[TextRun(text="beta")])),
+        )
+        page1 = DocumentNode(
+            id=uuid.uuid4(),
+            page=1,
+            seq=0,
+            content=Paragraph(text=StyledText(runs=[TextRun(text="alpha")])),
+        )
+        grandchild.parent_id = page1.id
+        page1.children.append(grandchild)
+        root = DocumentNode(
+            id=uuid.uuid4(),
+            page=0,
+            content=Paragraph(text=StyledText(runs=[TextRun(text="")])),
+        )
+        root.children.append(page1)
+        doc = CanonicalDocument(source="nested.pdf", title="Nested", nodes=[root])
+
+        repo = DocumentRepository(session)
+        await repo.save_document(doc, doc_id=doc_id)
+        loaded = await repo.find_document(doc_id)
+
+        assert loaded is not None
+        assert len(loaded.nodes) == 3
+        assert len(loaded.nodes[0].children) == 1
+        assert len(loaded.nodes[0].children[0].children) == 1
+
+        book = BookAssembler().assemble([], loaded)
+        assert len(book.chapters) >= 1
+        assert book.chapters[0].lessons[0].pages[0].items
 
     async def test_find_nonexistent(self, session: AsyncSession) -> None:
         repo = DocumentRepository(session)

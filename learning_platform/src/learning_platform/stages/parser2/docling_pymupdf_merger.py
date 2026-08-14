@@ -649,7 +649,7 @@ class DoclingPyMuPDFMerger:
         self._extract_table_cell_nodes(root)
         self._attach_parent_child(all_nodes, root)
         self._propagate_bounds(root)
-        self._sort_tree_spatially(root)
+        self._sort_tree_spatially([root])
 
         # Inject page headers and footers into the tree
         self._inject_page_furniture(root)
@@ -1221,8 +1221,8 @@ class DoclingPyMuPDFMerger:
             col_idx = getattr(node, "col_index", 0)
 
             # Bounding box vertical/horizontal fallbacks if indices aren't explicit
-            top = node.bbox.top if node.bbox else 0.0
-            left = node.bbox.left if node.bbox else 0.0
+            top = node.norm_top if node.norm_top != float("inf") else 0.0
+            left = node.norm_left if node.norm_left != float("inf") else 0.0
 
             return (
                 node.page_no or 0,
@@ -1237,8 +1237,8 @@ class DoclingPyMuPDFMerger:
         return (
             node.page_no or 0,
             node.column_no or 0,  # Respect layout column offsets for standard text
-            node.bbox.top if node.bbox else 0.0,
-            node.bbox.left if node.bbox else 0.0,
+            node.norm_top if node.norm_top != float("inf") else 0.0,
+            node.norm_left if node.norm_left != float("inf") else 0.0
         )
 
     def _sort_tree_spatially(self, nodes: list[BridgeNode]) -> list[BridgeNode]:
