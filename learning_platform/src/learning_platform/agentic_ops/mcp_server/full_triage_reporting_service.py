@@ -1,67 +1,18 @@
 import asyncio
-import json
+import re
 from typing import Any, Dict, List, Literal, Optional, Set
+
 import networkx as nx
-from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from sql_metadata_gen import SQLMetadataManager
-
-
-class TraversalConfig(BaseModel):
-    allow_list: Optional[Set[str]] = Field(default=None)
-    block_list: Optional[Set[str]] = Field(default=None)
-    max_depth: Optional[int] = Field(default=None)
-    default_initial_column: str = Field(default="id")
-
-
-class DataRow(BaseModel):
-    row_data: Dict[str, Any] = Field(default_factory=dict)
-
-    @field_validator("row_data", mode="before")
-    @classmethod
-    def parse_jsonb_strings(cls, value: Any) -> Dict[str, Any]:
-        if not isinstance(value, dict):
-            return value
-
-        cleaned_data = {}
-        for column_name, column_value in value.items():
-            if isinstance(column_value, str):
-                stripped = column_value.strip()
-                if (stripped.startswith("{") and stripped.endswith("}")) or (
-                    stripped.startswith("[") and stripped.endswith("]")
-                ):
-                    try:
-                        cleaned_data[column_name] = json.loads(stripped)
-                        continue
-                    except json.JSONDecodeError:
-                        pass
-
-            cleaned_data[column_name] = column_value
-
-        return cleaned_data
-
-    def get(self, key: str, default: Any = None) -> Any:
-        return self.row_data.get(key, default)
-
-
-class TableData(BaseModel):
-    name: str
-    trace_status: Literal["populated", "empty_data", "skipped_by_config"]
-    queried_with_column: str
-    queried_with_values: List[Any]
-    row_count: int = 0
-    labels: List[str] = Field(default_factory=list)
-    data: List[DataRow] = Field(default_factory=list)
-
-
-class TraversalSuccessResponse(BaseModel):
-    status: Literal["completed"] = "completed"
-    start_node: str
-    initial_ids: List[Any]
-    upstream_data: Dict[str, TableData] = Field(default_factory=dict)
-    downstream_data: Dict[str, TableData] = Field(default_factory=dict)
+from learning_platform.agentic_ops.mcp_server.mcp_reporting_model import (
+    DataRow,
+    TableData,
+    TraversalConfig,
+    TraversalSuccessResponse,
+)
+from learning_platform.agentic_ops.mcp_server.sql_metadata_gen import SQLMetadataManager
 
 
 class FullTreeTriageReportingService:
@@ -254,12 +205,17 @@ class FullTreeTriageReportingService:
     async def _execute_dynamic_query_to_model(
         self, session: AsyncSession, table: str, col: str, vals: List[Any]
     ) -> TableData:
+        # Allow-list validation + quoting to prevent SQL injection
+        _ident_re = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
+        if not _ident_re.match(table) or not _ident_re.match(col):
+            raise ValueError(f"Invalid identifier: table={table!r} col={col!r}")
         safe_vals = [
             str(v) if not isinstance(v, (str, int, float)) else v for v in vals
         ]
         bind_names = [f"val_{idx}" for idx in range(len(safe_vals))]
         placeholders = ", ".join([f":{name}" for name in bind_names])
-        raw_query = f"SELECT * FROM {table} WHERE {col} IN ({placeholders})"
+        # Quote identifiers
+        raw_query = f'SELECT * FROM "{table}" WHERE "{col}" IN ({placeholders})'
         param_map = dict(zip(bind_names, safe_vals))
 
         columns: List[str] = []

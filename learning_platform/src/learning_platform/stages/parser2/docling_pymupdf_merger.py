@@ -15,8 +15,6 @@ from uuid import uuid4
 
 from docling.datamodel.pipeline_options import TableFormerMode, TableStructureOptions
 
-from learning_platform import DocumentNode
-
 _LOG = logging.getLogger(__name__)
 
 
@@ -543,8 +541,17 @@ class DoclingPyMuPDFMerger:
 
         _LOG.info("DoclingPyMuPDFMerger: Running Docling conversion for %s", source)
         from docling.datamodel.base_models import InputFormat  # noqa: PLC0415
-        from docling.datamodel.pipeline_options import PdfPipelineOptions  # noqa: PLC0415
-        from docling.document_converter import DocumentConverter, PdfFormatOption  # noqa: PLC0415
+        from docling.datamodel.pipeline_options import (  # noqa: PLC0415
+            PaginatedPipelineOptions,
+            PdfPipelineOptions,
+        )
+        from docling.document_converter import (  # noqa: PLC0415
+            DocumentConverter,
+            HTMLFormatOption,
+            PdfFormatOption,
+        )
+
+        is_html = source.lower().endswith((".html", ".htm", ".xhtml"))
 
         pdf_options = PdfPipelineOptions()
         pdf_options.do_table_structure = True
@@ -561,11 +568,20 @@ class DoclingPyMuPDFMerger:
             do_cell_matching=True,  # Strict cell matching to drawn/implicit grid lines
         )
 
-        converter = DocumentConverter(
-            format_options={
-                InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options),
-            }
-        )
+        if is_html:
+            html_options = PaginatedPipelineOptions()
+            converter = DocumentConverter(
+                format_options={
+                    InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options),
+                    InputFormat.HTML: HTMLFormatOption(pipeline_options=html_options),
+                }
+            )
+        else:
+            converter = DocumentConverter(
+                format_options={
+                    InputFormat.PDF: PdfFormatOption(pipeline_options=pdf_options),
+                }
+            )
         result = converter.convert(source)
         self.docling_doc = result.document
 
@@ -576,7 +592,7 @@ class DoclingPyMuPDFMerger:
         self._figure_captions: dict[str, BridgeNode] = {}  # figure_ref -> caption_node
         self._pdf_outline: list[dict] = []  # PDF outline/bookmarks
         self._pdf_links: list[dict] = []  # PDF link annotations
-        
+
         if self._is_pdf:
             try:
                 import fitz  # noqa: PLC0415
@@ -1210,8 +1226,8 @@ class DoclingPyMuPDFMerger:
         # 1. Check if the node is a Table, TableRow, or TableCell
         # (Adjust attribute checks based on your exact schema model)
         is_table_element = getattr(node, "is_table_element", False) or (
-                hasattr(node, "content")
-                and node.content.__class__.__name__ in ("Table", "TableRow", "TableCell")
+            hasattr(node, "content")
+            and node.content.__class__.__name__ in ("Table", "TableRow", "TableCell")
         )
 
         if is_table_element:
@@ -1238,7 +1254,7 @@ class DoclingPyMuPDFMerger:
             node.page_no or 0,
             node.column_no or 0,  # Respect layout column offsets for standard text
             node.norm_top if node.norm_top != float("inf") else 0.0,
-            node.norm_left if node.norm_left != float("inf") else 0.0
+            node.norm_left if node.norm_left != float("inf") else 0.0,
         )
 
     def _sort_tree_spatially(self, nodes: list[BridgeNode]) -> list[BridgeNode]:
@@ -1256,7 +1272,6 @@ class DoclingPyMuPDFMerger:
 
     ## Saved it for reference _sort_tree_spatially_old
     def _sort_tree_spatially_old(self, node: BridgeNode) -> None:
-
         """Sort children by reading order: page → column → y-top → x-left.
 
         Uses the dynamically assigned ``column_no`` field rather than a
@@ -1345,10 +1360,6 @@ class DoclingPyMuPDFMerger:
 
         return container
 
-
-
-
-
     def _extract_pdf_outline(self) -> None:
         """Extract PDF outline (bookmarks) from the PDF using PyMuPDF."""
         if self.fitz_doc is None:
@@ -1363,11 +1374,13 @@ class DoclingPyMuPDFMerger:
                 level = entry[0]  # 1 = top level, 2 = second level, etc.
                 title = entry[1]
                 page_no = entry[2]
-                self._pdf_outline.append({
-                    "level": level,
-                    "title": title,
-                    "page_no": page_no,
-                })
+                self._pdf_outline.append(
+                    {
+                        "level": level,
+                        "title": title,
+                        "page_no": page_no,
+                    }
+                )
         except Exception as exc:
             _LOG.warning("Failed to extract PDF outline: %s", exc)
 
@@ -1385,39 +1398,47 @@ class DoclingPyMuPDFMerger:
                     if link_type == 1:  # URI
                         uri = link.get("uri", "")
                         if uri:
-                            self._pdf_links.append({
-                                "page_no": page_no,
-                                "link_type": "external",
-                                "uri": uri,
-                                "rect": link.get("rect", None),
-                            })
+                            self._pdf_links.append(
+                                {
+                                    "page_no": page_no,
+                                    "link_type": "external",
+                                    "uri": uri,
+                                    "rect": link.get("rect", None),
+                                }
+                            )
                     elif link_type == 2:  # GoTo (internal destination)
                         dest = link.get("to", None)
                         if dest:
-                            self._pdf_links.append({
-                                "page_no": page_no,
-                                "link_type": "internal",
-                                "named_dest": dest,
-                                "rect": link.get("rect", None),
-                            })
+                            self._pdf_links.append(
+                                {
+                                    "page_no": page_no,
+                                    "link_type": "internal",
+                                    "named_dest": dest,
+                                    "rect": link.get("rect", None),
+                                }
+                            )
                     elif link_type == 3:  # GoToR (remote PDF)
                         uri = link.get("uri", "")
                         if uri:
-                            self._pdf_links.append({
-                                "page_no": page_no,
-                                "link_type": "external",
-                                "uri": uri,
-                                "rect": link.get("rect", None),
-                            })
+                            self._pdf_links.append(
+                                {
+                                    "page_no": page_no,
+                                    "link_type": "external",
+                                    "uri": uri,
+                                    "rect": link.get("rect", None),
+                                }
+                            )
                     elif link_type == 4:  # Named destination
                         named_dest = link.get("named_dest", "")
                         if named_dest:
-                            self._pdf_links.append({
-                                "page_no": page_no,
-                                "link_type": "internal",
-                                "named_dest": named_dest,
-                                "rect": link.get("rect", None),
-                            })
+                            self._pdf_links.append(
+                                {
+                                    "page_no": page_no,
+                                    "link_type": "internal",
+                                    "named_dest": named_dest,
+                                    "rect": link.get("rect", None),
+                                }
+                            )
         except Exception as exc:
             _LOG.warning("Failed to extract PDF links: %s", exc)
 
@@ -1541,6 +1562,7 @@ class DoclingPyMuPDFMerger:
             link_node.parent_id = page_container.id
             page_container.children.append(link_node)
             self.nodes_by_id[link_node.id] = link_node
+
 
 def compute_bbox_overlap_ratio(box1: list[float], box2: Any) -> float:
     """Compatibility helper retained for tests/import stability."""

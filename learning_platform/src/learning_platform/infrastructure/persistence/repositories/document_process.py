@@ -85,10 +85,12 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         abs_path: str,
         *,
         run_mode: str = "process",
+        source_type: str | None = None,
     ) -> DocumentProcessRow:
         row = DocumentProcessRow(
             source=source,
             abs_path=abs_path,
+            source_type=source_type,
             status="pending",
             run_mode=run_mode,
             retry_count=0,
@@ -252,6 +254,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             source=row.source,
             abs_path=row.abs_path,
             run_mode="retry",
+            source_type=getattr(row, "source_type", None),
         )
         retry_row.last_completed_stage = row.last_completed_stage
         retry_row.failed_stage = row.failed_stage
@@ -265,6 +268,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             source=row.source,
             abs_path=row.abs_path,
             run_mode="reprocess",
+            source_type=getattr(row, "source_type", None),
         )
 
     async def list_entries_by_ids(self, process_ids: list[int]) -> list[DocumentProcessRow]:

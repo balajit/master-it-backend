@@ -14,8 +14,8 @@ Core pipeline (page-based):
     KnowledgeGraphBuilder → KnowledgeGraph
     LearningSequenceBuilder → StudyPlan
 
-Web-source pipeline (Phase 1):
-    UrlToPdfSource → local PDF path, then the core pipeline above.
+Web-source pipeline (current):
+    UrlAwareParser (playwright_bs_parser) → CanonicalDocument, then core pipeline.
 
 Plugin-provided stages:
     QuizGenerator → list[Quiz]
@@ -88,12 +88,12 @@ class AbstractParser(Protocol):
 
 @runtime_checkable
 class UrlToPdfSource(Protocol):
-    """Converts a web URL into a local PDF file path for the parser stage.
+    """Legacy seam: converts a web URL into a local PDF file path.
 
-    Phase 1 of the web-source integration: the stage scrapes the page,
-    renders a PDF, and returns the path of that PDF so the regular
-    file-based parser can consume it. Phase 2 will replace this with a
-    direct URL → ``CanonicalDocument`` mapping; the seam stays the same.
+    Deprecated: URL handling is now done directly by ``UrlAwareParser``
+    (``playwright_bs_parser`` → ``CanonicalDocument``). This protocol is
+    retained for backwards compatibility and tests but is no longer wired
+    into ``PipelineOrchestrator``.
     """
 
     def scrape_to_pdf(self, url: str) -> str: ...

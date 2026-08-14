@@ -48,6 +48,7 @@ from database import (
 from learning_platform.service import (
     LearningPlatformService,
     get_service,
+    is_url_source,
     stable_doc_id,
 )
 from schemas import (
@@ -71,16 +72,14 @@ from services.lp_results import (
 )
 from services.pending_pdfs import PendingPDF, get_pending_pdf_store
 from services.url_pdf_client import convert_url_to_pdf_bytes
-from schemas import URLRequest, URLPDFConfirmRequest
+from schemas import URLIngestRequest, URLPDFConfirmRequest, URLRequest
 
 router: APIRouter = APIRouter(prefix="/api", tags=["documents"], redirect_slashes=False)
 logger: logging.Logger = logging.getLogger(__name__)
 
 UPLOAD_PATH: str = os.getenv("UPLOAD_PATH", "uploads")
 REGISTRY_FILE_NAME: str = "registry.txt"
-MAX_UPLOAD_BYTES: int = int(
-    os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024))
-)  # 50 MB
+MAX_UPLOAD_BYTES: int = int(os.getenv("MAX_UPLOAD_BYTES", str(50 * 1024 * 1024)))  # 50 MB
 
 _SAFE_FILENAME_RE: re.Pattern[str] = re.compile(r"[^a-zA-Z0-9._-]")
 
@@ -107,9 +106,7 @@ async def _load_result_or_404(
         logger.exception("Failed loading persisted LP result for %s", lp_doc_uuid)
         loaded = None
     if loaded is None:
-        raise HTTPException(
-            status_code=404, detail="Document not processed — call /process first"
-        )
+        raise HTTPException(status_code=404, detail="Document not processed — call /process first")
     return loaded
 
 
@@ -183,15 +180,15 @@ def _slice_pdf_to_page_range(content: bytes, start_page: int, end_page: int) -> 
         raise
     except Exception as exc:
         logger.exception("Failed to slice sampled PDF page: %s", exc)
-        raise HTTPException(
-            status_code=400, detail="Unable to slice PDF sample page"
-        ) from exc
+        raise HTTPException(status_code=400, detail="Unable to slice PDF sample page") from exc
     finally:
         source_pdf.close()
 
 
 def _relative_source(storage_path: str) -> str:
     """Compute an upload-root relative source path used by LP queue rows."""
+    if is_url_source(storage_path):
+        return storage_path
     resolved_storage = Path(storage_path).resolve()
     resolved_upload_root = Path(UPLOAD_PATH).resolve()
     try:
@@ -210,8 +207,14 @@ async def _ensure_lp_document_process(storage_path: str) -> tuple[Any, bool]:
         DocumentProcessRepository,
     )
 
-    resolved_storage_path = str(Path(storage_path).resolve())
-    source = _relative_source(storage_path)
+    if is_url_source(storage_path):
+        resolved_storage_path = storage_path
+        source = storage_path
+        source_type = "url"
+    else:
+        resolved_storage_path = str(Path(storage_path).resolve())
+        source = _relative_source(storage_path)
+        source_type = "file"
 
     session_factory = get_session_factory()
     async with session_factory() as session:
@@ -226,7 +229,9 @@ async def _ensure_lp_document_process(storage_path: str) -> tuple[Any, bool]:
 
         try:
             created = await repo.create_entry(
-                source=source, abs_path=resolved_storage_path
+                source=source,
+                abs_path=resolved_storage_path,
+                source_type=source_type,
             )
             await session.commit()
             return created, False
@@ -245,7 +250,10 @@ async def _retry_lp_document_process(storage_path: str) -> Any:
         DocumentProcessRepository,
     )
 
-    resolved_storage_path = str(Path(storage_path).resolve())
+    if is_url_source(storage_path):
+        resolved_storage_path = storage_path
+    else:
+        resolved_storage_path = str(Path(storage_path).resolve())
 
     session_factory = get_session_factory()
     async with session_factory() as session:
@@ -289,7 +297,10 @@ async def _reprocess_lp_document_process(storage_path: str) -> Any:
         DocumentProcessRepository,
     )
 
-    resolved_storage_path = str(Path(storage_path).resolve())
+    if is_url_source(storage_path):
+        resolved_storage_path = storage_path
+    else:
+        resolved_storage_path = str(Path(storage_path).resolve())
     session_factory = get_session_factory()
 
     async with session_factory() as session:
@@ -365,9 +376,7 @@ def _message_for_started_process(
     """Build user-facing message for already-started process calls."""
     if process_status == "completed" and book_status in {"pending", "processing"}:
         return "Primary pipeline completed; book pipeline is still running"
-    if book_status == "failed" or (
-        process_status == "completed" and status == "failed"
-    ):
+    if book_status == "failed" or (process_status == "completed" and status == "failed"):
         return "Book pipeline failed; call /process/retry to retry"
     if status == "completed":
         return "Document processing already completed"
@@ -487,9 +496,7 @@ async def _load_process_runs(abs_path: str) -> List[DocumentProcessRun]:
                     retry_count=int(row.retry_count),
                     max_retries=int(row.max_retries),
                     error_message=(
-                        str(row.error_message)
-                        if row.error_message is not None
-                        else None
+                        str(row.error_message) if row.error_message is not None else None
                     ),
                     created_at=_format_datetime(row.created_at),
                     updated_at=_format_datetime(row.updated_at),
@@ -573,9 +580,7 @@ async def _build_process_start_response(
     try:
         book_pipeline = await _load_book_process_summary(lp_doc_id)
     except Exception:
-        logger.exception(
-            "Failed loading book pipeline summary for lp_doc_id=%s", lp_doc_id
-        )
+        logger.exception("Failed loading book pipeline summary for lp_doc_id=%s", lp_doc_id)
 
     if book_pipeline is not None:
         status = _combined_status(status, book_pipeline.status)
@@ -854,7 +859,7 @@ async def process_document(
         raise HTTPException(status_code=404, detail="Document not found")
 
     storage_path: str = doc["storage_path"]
-    if not Path(storage_path).exists():
+    if not is_url_source(storage_path) and not Path(storage_path).exists():
         raise HTTPException(status_code=400, detail=f"File not found: {storage_path}")
 
     try:
@@ -862,12 +867,8 @@ async def process_document(
     except HTTPException:
         raise
     except Exception as exc:
-        logger.error(
-            "Failed to enqueue document %s for processing: %s", document_id, exc
-        )
-        raise HTTPException(
-            status_code=500, detail="Failed to start processing"
-        ) from exc
+        logger.error("Failed to enqueue document %s for processing: %s", document_id, exc)
+        raise HTTPException(status_code=500, detail="Failed to start processing") from exc
 
     if already_started:
         response.status_code = 200
@@ -880,9 +881,7 @@ async def process_document(
     try:
         book_summary = await _load_book_process_summary(lp_doc_id)
     except Exception:
-        logger.exception(
-            "Failed loading book pipeline summary for lp_doc_id=%s", lp_doc_id
-        )
+        logger.exception("Failed loading book pipeline summary for lp_doc_id=%s", lp_doc_id)
 
     status: str = _combined_status(
         process_status,
@@ -922,7 +921,7 @@ async def retry_document_processing(
         raise HTTPException(status_code=404, detail="Document not found")
 
     storage_path: str = doc["storage_path"]
-    if not Path(storage_path).exists():
+    if not is_url_source(storage_path) and not Path(storage_path).exists():
         raise HTTPException(status_code=400, detail=f"File not found: {storage_path}")
 
     try:
@@ -931,9 +930,7 @@ async def retry_document_processing(
         raise
     except Exception as exc:
         logger.error("Failed to retry document %s processing: %s", document_id, exc)
-        raise HTTPException(
-            status_code=500, detail="Failed to retry processing"
-        ) from exc
+        raise HTTPException(status_code=500, detail="Failed to retry processing") from exc
 
     asyncio.create_task(_kickoff_lp_processing())
 
@@ -961,7 +958,7 @@ async def reprocess_document(
         raise HTTPException(status_code=404, detail="Document not found")
 
     storage_path: str = doc["storage_path"]
-    if not Path(storage_path).exists():
+    if not is_url_source(storage_path) and not Path(storage_path).exists():
         raise HTTPException(status_code=400, detail=f"File not found: {storage_path}")
 
     try:
@@ -970,9 +967,7 @@ async def reprocess_document(
         raise
     except Exception as exc:
         logger.error("Failed to reprocess document %s: %s", document_id, exc)
-        raise HTTPException(
-            status_code=500, detail="Failed to reprocess document"
-        ) from exc
+        raise HTTPException(status_code=500, detail="Failed to reprocess document") from exc
 
     asyncio.create_task(_kickoff_lp_processing())
 
@@ -1036,9 +1031,7 @@ async def get_document_units(
     )
 
 
-@router.get(
-    "/documents/{document_id}/concepts", response_model=DocumentConceptsResponse
-)
+@router.get("/documents/{document_id}/concepts", response_model=DocumentConceptsResponse)
 async def get_document_concepts(
     document_id: str,
     user: Dict[str, Any] = Depends(get_current_user),
@@ -1158,8 +1151,7 @@ def _validate_url_scheme(url: str) -> None:
         raise HTTPException(
             status_code=400,
             detail=(
-                f"Unsupported URL scheme '{parsed.scheme}'. "
-                "Only http and https URLs are accepted."
+                f"Unsupported URL scheme '{parsed.scheme}'. Only http and https URLs are accepted."
             ),
         )
 
@@ -1173,8 +1165,7 @@ def _validate_url_scheme(url: str) -> None:
         200: {
             "content": {"application/pdf": {}},
             "description": (
-                "PDF bytes. Includes X-Temp-Id, X-Filename, and X-Expires-At "
-                "response headers."
+                "PDF bytes. Includes X-Temp-Id, X-Filename, and X-Expires-At response headers."
             ),
         },
         400: {"description": "Invalid URL scheme or URL not reachable"},
@@ -1348,4 +1339,87 @@ async def confirm_url_pdf(
         pending.url,
     )
 
+    return DocumentUploadResponse(**doc)
+
+
+@router.post(
+    "/courses/{course_id}/documents/from-url",
+    status_code=201,
+    response_model=DocumentUploadResponse,
+    summary="Ingest a URL directly as a document",
+)
+async def ingest_url_as_document(
+    course_id: int,
+    request: URLIngestRequest,  # type: ignore[type-arg]
+    user: Dict[str, Any] = Depends(get_current_user),
+) -> DocumentUploadResponse:
+    """Store a URL as a document (source_type=\"url\") without a PDF round-trip.
+
+    The URL is persisted as ``storage_path`` / ``abs_path`` / ``source``
+    across ``documents`` / ``lp_documents`` / ``lp_document_process``.
+    ``size_bytes`` is 0 and ``content_type`` is ``text/html`` to mark
+    that no local file exists. The LP poller will pick up the queue row;
+    until the HTML→Docling pipeline (Step 2) lands the row will remain
+    pending/failed and can be retried after Step 2.
+    """
+    from urllib.parse import urlparse as _urlparse
+
+    course = await get_course(course_id)
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+
+    url_str = request.url.strip()
+    _validate_url_scheme(url_str)
+
+    # Derive a safe filename from override or URL slug
+    if request.filename and request.filename.strip():
+        final_filename = _sanitize_filename(request.filename.strip())
+    else:
+        parsed = _urlparse(url_str)
+        raw = f"{parsed.netloc}{parsed.path}"
+        slug = re.sub(r"[^a-zA-Z0-9]+", "_", raw).strip("_")
+        if not slug:
+            slug = "document"
+        # Truncate to 100 chars like url_to_filename helper
+        if len(slug) > 100:
+            slug = slug[:100].rstrip("_")
+        final_filename = _sanitize_filename(slug)
+
+    storage_path = url_str
+    doc_id = str(lp_doc_uuid_from_storage_path(storage_path))
+
+    existing: Dict[str, Any] | None = await get_document(doc_id)
+    if existing is not None:
+        logger.info(
+            "URL document already exists for course %d (doc_id=%s url=%s); returning existing",
+            course_id,
+            doc_id,
+            url_str,
+        )
+        return DocumentUploadResponse(**existing)
+
+    doc: Dict[str, Any] = await create_document(
+        doc_id=doc_id,
+        filename=final_filename,
+        storage_path=storage_path,
+        content_type="text/html",
+        size_bytes=0,
+        source_type="url",
+    )
+    await attach_document_to_course(course_id, doc_id)
+
+    # Enqueue for LP processing (source == abs_path == URL)
+    try:
+        await _ensure_lp_document_process(storage_path)
+        asyncio.create_task(_kickoff_lp_processing())
+    except Exception:
+        logger.exception("Failed to enqueue URL document %s", doc_id)
+
+    logger.info(
+        "URL document ingested: course_id=%d doc_id=%s filename=%s url=%s",
+        course_id,
+        doc_id,
+        final_filename,
+        url_str,
+    )
     return DocumentUploadResponse(**doc)

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime
 import uuid
+from datetime import datetime
 
 from sqlalchemy import DateTime, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
@@ -24,6 +24,7 @@ class DocumentProcessRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     source: Mapped[str] = mapped_column(String(512), nullable=False)
     abs_path: Mapped[str] = mapped_column(String(1024), nullable=False)
+    source_type: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
     run_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="process")
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

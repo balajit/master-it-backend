@@ -253,6 +253,90 @@ async def test_mcp_report_server_exposes_table_page_tool() -> None:
     assert payload["table_name"] == "documents"
 
 
+class StubFullTreeService:
+    def __init__(self) -> None:
+        import networkx as nx
+
+        self.graph: nx.DiGraph | None = nx.DiGraph()
+        self.graph.add_node("lp_documents")
+        self.fetch_calls = 0
+
+    async def boot_up(self, session: object) -> None:
+        _ = session
+
+    async def fetch_full_tree_context(
+        self,
+        session: object,
+        start_table: str,
+        start_ids: list[object],
+        config: object | None = None,
+    ) -> dict[str, object]:
+        self.fetch_calls += 1
+        _ = (session, config)
+        return {
+            "status": "completed",
+            "start_node": start_table,
+            "initial_ids": start_ids,
+            "upstream_data": {},
+            "downstream_data": {},
+        }
+
+
+async def test_mcp_report_server_exposes_fetch_full_tree_triage_tool() -> None:
+    report_service = StubReportService()
+    full_service = StubFullTreeService()
+
+    # Inject a dummy session factory that yields a no-op session
+    class _DummySession:
+        async def __aenter__(self) -> _DummySession:
+            return self
+
+        async def __aexit__(self, *args: object) -> None:
+            return None
+
+        async def execute(self, *args: object, **kwargs: object) -> object:
+            class _R:
+                def fetchone(self) -> None:
+                    return None
+
+                def keys(self) -> list[str]:
+                    return []
+
+                def fetchall(self) -> list[object]:
+                    return []
+
+            return _R()
+
+    class _DummyFactory:
+        def __call__(self) -> _DummySession:
+            return _DummySession()
+
+    server = create_report_mcp_server(
+        report_service, full_service, session_factory=_DummyFactory()  # type: ignore[arg-type]
+    )
+
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "db.fetch_full_tree_triage",
+            {
+                "start_table": "lp_documents",
+                "start_ids": ["abc-123"],
+                "config": {"max_depth": 2},
+            },
+        )
+
+    payload = unwrap_tool_payload(parse_tool_result_payload(result))
+    # MCPServer wraps dict as structured_content; handle string fallback
+    if isinstance(payload, dict) and "result" in payload and isinstance(payload["result"], str):
+        import json
+
+        payload = json.loads(payload["result"])
+    assert full_service.fetch_calls == 1
+    assert isinstance(payload, dict)
+    assert payload["status"] == "completed"
+    assert payload["start_node"] == "lp_documents"
+
+
 async def test_mcp_action_server_exposes_prepare_delete_tool() -> None:
     service = StubActionService()
     server = create_action_mcp_server(service)

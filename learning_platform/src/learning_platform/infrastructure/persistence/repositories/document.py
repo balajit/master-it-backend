@@ -31,6 +31,7 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         doc: CanonicalDocument,
         doc_id: UUID | None = None,
         owner_sub: str | None = None,
+        source_type: str | None = None,
     ) -> UUID:
         """Serialize and persist a ``CanonicalDocument``.  Returns its ID.
 
@@ -43,9 +44,17 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         if doc_id is None:
             doc_id = doc.nodes[0].id if doc.nodes else UUID(int=0)
 
+        # Derive source_type from explicit param or URL detection
+        inferred_type = source_type
+        if inferred_type is None:
+            from learning_platform.service import is_url_source as _is_url
+
+            inferred_type = "url" if _is_url(doc.source) else None
+
         existing = await self.find_by_id(doc_id)
         if existing is not None:
             existing.source = doc.source
+            existing.source_type = inferred_type
             existing.title = doc.title
             if owner_sub is not None:
                 existing.owner_sub = owner_sub
@@ -58,6 +67,7 @@ class DocumentRepository(BaseRepository[CanonicalDocumentRow]):
         row = CanonicalDocumentRow(
             id=doc_id,
             source=doc.source,
+            source_type=inferred_type,
             title=doc.title,
             owner_sub=owner_sub,
             metadata_json=doc.metadata.model_dump(),

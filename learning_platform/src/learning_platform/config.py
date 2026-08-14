@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from pydantic import model_validator
+import os
+
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings
 
 _INSECURE_DB_MARKERS: frozenset[str] = frozenset({"secure_password_here"})
@@ -24,6 +26,7 @@ class Settings(BaseSettings):
     # --- Application ---
     app_name: str = "learning-platform"
     environment: str = "production"
+    db_env: str = Field(default="", validation_alias="DB_ENV")
     debug: bool = False
 
     # --- Database ---
@@ -70,7 +73,15 @@ class Settings(BaseSettings):
     def is_test_environment(self) -> bool:
         """Return ``True`` when running in a test environment."""
         env = self.environment.strip().lower()
-        return env in {"test", "testing", "ci"}
+        if env in {"test", "testing", "ci"}:
+            return True
+        # Backward-compat: DB_ENV=testing is used in .env for local dev
+        db_env = self.db_env.strip().lower() if isinstance(self.db_env, str) else ""
+        if db_env in {"test", "testing", "ci"}:
+            return True
+        # Also check raw env var in case Settings was instantiated before .env load
+        raw_db_env = os.getenv("DB_ENV", "").strip().lower()
+        return raw_db_env in {"test", "testing", "ci"}
 
     @model_validator(mode="after")
     def _validate_required_secrets(self) -> Settings:

@@ -34,7 +34,8 @@ from learning_platform.stages.enricher.engine import EnrichmentEngine
 from learning_platform.stages.enricher.semantic import SemanticEnricher
 from learning_platform.stages.graph_builder.graph import NetworkxGraphBuilder
 from learning_platform.stages.normalizer.structural import StructuralNormalizer
-from learning_platform.stages.parser2 import Parser2Adapter
+from learning_platform.stages.parser2.docling_pymupdf_adapter import Parser2Adapter
+from learning_platform.stages.parser2.url_aware_parser import UrlAwareParser
 from learning_platform.stages.sequence_builder.sequencer import TopologicalSequenceBuilder
 from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
 
@@ -104,15 +105,16 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 def _create_parser(settings: Settings) -> AbstractParser:
     """Create the parser based on the parser_backend setting.
 
-    Returns Parser2Adapter.
+    Returns UrlAwareParser wrapping Parser2Adapter for file sources and
+    playwright_bs_parser for http(s) URL sources.
     """
     backend = settings.parser_backend.strip().lower()
 
     if backend != "parser2":
-        _LOG.info("Unknown parser_backend '%s'; defaulting to Parser2Adapter", backend)
+        _LOG.info("Unknown parser_backend '%s'; defaulting to UrlAwareParser", backend)
     else:
-        _LOG.info("Using Parser2Adapter (parser_backend='parser2')")
-    return Parser2Adapter()
+        _LOG.info("Using UrlAwareParser (parser_backend='parser2')")
+    return UrlAwareParser()
 
 
 def get_pipeline_orchestrator() -> PipelineOrchestrator:

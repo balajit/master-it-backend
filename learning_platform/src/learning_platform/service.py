@@ -39,6 +39,14 @@ from learning_platform.pipeline.orchestrator import PipelineOrchestrator, Pipeli
 _LOG = logging.getLogger(__name__)
 
 
+def is_url_source(path: str) -> bool:
+    """Return True when *path* looks like an http(s) URL."""
+    from urllib.parse import urlparse as _urlparse
+
+    parsed = _urlparse(path)
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
 def stable_doc_id(file_path: str) -> str:
     """Derive a stable, deterministic document ID from the resolved file path.
 
@@ -47,7 +55,12 @@ def stable_doc_id(file_path: str) -> str:
     The host app should use this function to compute the LP doc ID that
     corresponds to a given uploaded file — no more ID mismatch between
     ``src/`` and ``learning_platform``.
+
+    When *file_path* is an http(s) URL, the URL string itself is hashed
+    directly (no ``Path.resolve()``) so URL doc IDs are ``hash(URL)``.
     """
+    if is_url_source(file_path):
+        return hashlib.sha256(file_path.encode()).hexdigest()
     resolved = str(Path(file_path).resolve())
     return hashlib.sha256(resolved.encode()).hexdigest()
 
@@ -280,6 +293,18 @@ class LearningPlatformService:
                         annotations=result.annotations,
                     )
                 ]
+
+            # For URL sources the parser's temp HTML path must be replaced
+            # with the original URL so lp_documents.source == lp_document_process.abs_path
+            if is_url_source(file_path):
+                for out in outputs:
+                    out.document.source = file_path
+                # Also keep the aggregate document consistent
+                if result.document is not None:
+                    try:
+                        result.document.source = file_path
+                    except Exception:
+                        pass
 
             seen_ids: set[UUID] = set()
             for output in outputs:

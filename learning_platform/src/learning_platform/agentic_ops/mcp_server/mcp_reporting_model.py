@@ -1,5 +1,7 @@
+import json
 from typing import Any, Dict, List, Literal, Optional, Set, Union
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, field_validator
 
 # ==========================================
 # OBJECT VALIDATION SCHEMAS
@@ -19,6 +21,26 @@ class DataRow(BaseModel):
     """Represents a single database record row with dynamic column key/value storage."""
 
     row_data: Dict[str, Any] = Field(default_factory=dict)
+
+    @field_validator("row_data", mode="before")
+    @classmethod
+    def parse_jsonb_strings(cls, value: Any) -> Dict[str, Any]:
+        if not isinstance(value, dict):
+            return value
+        cleaned_data: dict[str, Any] = {}
+        for column_name, column_value in value.items():
+            if isinstance(column_value, str):
+                stripped = column_value.strip()
+                if (stripped.startswith("{") and stripped.endswith("}")) or (
+                    stripped.startswith("[") and stripped.endswith("]")
+                ):
+                    try:
+                        cleaned_data[column_name] = json.loads(stripped)
+                        continue
+                    except json.JSONDecodeError:
+                        pass
+            cleaned_data[column_name] = column_value
+        return cleaned_data
 
     def get(self, key: str, default: Any = None) -> Any:
         return self.row_data.get(key, default)

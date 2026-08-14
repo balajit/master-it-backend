@@ -68,7 +68,6 @@ if TYPE_CHECKING:
         LearningUnitBuilder,
         SemanticEnricher,
         StructuralNormalizer,
-        UrlToPdfSource,
     )
 
 _LOG = logging.getLogger(__name__)
@@ -133,8 +132,8 @@ class PipelineOrchestrator:
         event_bus: EventBus | None = None,
         plugin_registry: PluginRegistry | None = None,
         retry_policy: RetryPolicy | None = None,
-        url_source: UrlToPdfSource | None = None,
         document_loop: DocumentLoop | None = None,
+        url_source: Any | None = None,  # deprecated, ignored
     ) -> None:
         self._parser = parser
         self._normalizer = normalizer
@@ -146,7 +145,7 @@ class PipelineOrchestrator:
         self._event_bus = event_bus or SimpleEventBus()
         self._plugin_registry = plugin_registry or PluginRegistry()
         self._retry_policy = retry_policy
-        self._url_source = url_source
+        self._url_source = url_source  # deprecated: kept for tests, not used in production
         self._loop = document_loop or DocumentLoop(
             normalizer=normalizer,
             enricher=enricher,
@@ -161,12 +160,12 @@ class PipelineOrchestrator:
 
     @staticmethod
     def _is_http_url(source: str) -> bool:
-        """Return True when *source* looks like an http(s) URL."""
+        """Return True when *source* looks like an http(s) URL. Deprecated."""
         parsed = urlparse(source)
         return parsed.scheme in ("http", "https") and bool(parsed.netloc)
 
     def _resolve_source(self, source: str) -> str:
-        """Map a URL source to a local PDF path when a URL scraper is configured."""
+        """Map URL to local path via url_source if configured. Deprecated."""
         if self._url_source is None or not self._is_http_url(source):
             return source
         return self._url_source.scrape_to_pdf(source)
@@ -174,9 +173,9 @@ class PipelineOrchestrator:
     def run(self, source: str) -> PipelineResult:
         """Execute the full pipeline from source file to study plan.
 
-        ``source`` may be a local file path or, when a ``UrlToPdfSource`` is
-        configured, an http(s) URL. URL sources are scraped to a local PDF
-        before the parser stage runs.
+        ``source`` may be a local file path or an http(s) URL. URL sources
+        are handled directly by the parser (``UrlAwareParser`` →
+        ``playwright_bs_parser``) when ``url_source`` is None.
 
         The parser produces a ``DocumentEnvelope``; the ``DocumentLoop`` runs
         the page-based sub-flow (normalizer through sequence builder) once per

@@ -897,9 +897,7 @@ class FlashcardCreate(BaseModel):
             ]
         )
         if set_count != 1:
-            raise ValueError(
-                "Exactly one of course_id, unit_id, or lesson_id must be provided."
-            )
+            raise ValueError("Exactly one of course_id, unit_id, or lesson_id must be provided.")
         if self.scope == "course" and self.course_id is None:
             raise ValueError("scope='course' requires course_id.")
         if self.scope == "user" and self.course_id is not None:
@@ -1279,3 +1277,14 @@ class URLPDFConfirmRequest(BaseModel):
 
     temp_id: str
     filename: Optional[str] = None  # if None, the derived slug is used
+
+
+class URLIngestRequest(BaseModel):
+    """Request body for POST /api/courses/{course_id}/documents/from-url.
+
+    Direct URL ingestion: stores the URL as the document path
+    (source_type="url") without a PDF round-trip.
+    """
+
+    url: str
+    filename: Optional[str] = None

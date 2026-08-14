@@ -3,7 +3,7 @@ from __future__ import annotations
 import enum
 import uuid
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -29,21 +29,19 @@ class UserModel(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    google_id: Mapped[Optional[str]] = mapped_column(String, unique=True, nullable=True)
+    google_id: Mapped[str | None] = mapped_column(String, unique=True, nullable=True)
     email: Mapped[str] = mapped_column(String, unique=True, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False, default="")
     picture_url: Mapped[str] = mapped_column(String, nullable=False, default="")
-    password_hash: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    phone: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    password_hash: Mapped[str | None] = mapped_column(String, nullable=True)
+    phone: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class SessionModel(Base):
     __tablename__ = "sessions"
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=False
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     expires_at: Mapped[str] = mapped_column(String, nullable=False)
 
 
@@ -56,9 +54,7 @@ class CourseModel(Base):
     number_of_credits: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     difficulty: Mapped[str] = mapped_column(String, nullable=False, default="beginner")
     status: Mapped[str] = mapped_column(String, nullable=False, default="COMING_SOON")
-    owner_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=False
-    )
+    owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
 
@@ -73,12 +69,8 @@ class RoleModel(Base):
 class UserRoleModel(Base):
     __tablename__ = "user_roles"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), primary_key=True
-    )
-    role_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("roles.id"), primary_key=True
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), primary_key=True)
+    role_id: Mapped[int] = mapped_column(Integer, ForeignKey("roles.id"), primary_key=True)
 
 
 class PermissionModel(Base):
@@ -91,9 +83,7 @@ class PermissionModel(Base):
 class RolePermissionModel(Base):
     __tablename__ = "role_permissions"
 
-    role_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("roles.id"), primary_key=True
-    )
+    role_id: Mapped[int] = mapped_column(Integer, ForeignKey("roles.id"), primary_key=True)
     permission_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("permissions.id"), primary_key=True
     )
@@ -107,18 +97,15 @@ class DocumentModel(Base):
     storage_path: Mapped[str] = mapped_column(String, nullable=False)
     content_type: Mapped[str] = mapped_column(String, nullable=False)
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    source_type: Mapped[str | None] = mapped_column(String(16), nullable=True, default=None)
     created_at: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class CourseDocumentModel(Base):
     __tablename__ = "course_documents"
 
-    course_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("courses.id"), primary_key=True
-    )
-    document_id: Mapped[str] = mapped_column(
-        String, ForeignKey("documents.id"), primary_key=True
-    )
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey("courses.id"), primary_key=True)
+    document_id: Mapped[str] = mapped_column(String, ForeignKey("documents.id"), primary_key=True)
 
 
 class ProgressStatus(str, enum.Enum):
@@ -132,18 +119,14 @@ class CourseTemplateModel(Base):
     __tablename__ = "course_templates"
 
     course_id: Mapped[str] = mapped_column(Uuid, primary_key=True)
-    file_id: Mapped[str] = mapped_column(
-        String, ForeignKey("documents.id"), nullable=False
-    )
-    structure: Mapped[Optional[Dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    file_id: Mapped[str] = mapped_column(String, ForeignKey("documents.id"), nullable=False)
+    structure: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=False)
 
 
 class StudentProgressModel(Base):
     __tablename__ = "student_progress"
 
-    student_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), primary_key=True
-    )
+    student_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), primary_key=True)
     node_id: Mapped[str] = mapped_column(Uuid, primary_key=True)
     status: Mapped[str] = mapped_column(
         String, nullable=False, default=ProgressStatus.LOCKED.value
@@ -155,9 +138,7 @@ class FlashcardModel(Base):
     __tablename__ = "lp_flashcards"
 
     card_id: Mapped[str] = mapped_column(Uuid, primary_key=True)
-    student_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=False
-    )
+    student_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     node_id: Mapped[str] = mapped_column(Uuid, nullable=False)
     front: Mapped[str] = mapped_column(Text, nullable=False)
     back: Mapped[str] = mapped_column(Text, nullable=False)
@@ -166,9 +147,7 @@ class FlashcardModel(Base):
     difficulty: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     elapsed_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     scheduled_days: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    due: Mapped[Optional[datetime]] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    due: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 # ── Learning Domain ─────────────────────────────────────────────────────────
@@ -179,12 +158,10 @@ class UnitModel(Base):
     __table_args__ = (Index("idx_units_course_id", "course_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    course_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("courses.id"), nullable=False
-    )
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey("courses.id"), nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str] = mapped_column(String, nullable=False, default="")
-    about: Mapped[Optional[str]] = mapped_column(Text, nullable=True, default="")
+    about: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
@@ -195,9 +172,7 @@ class SectionModel(Base):
     __table_args__ = (Index("idx_sections_unit_id", "unit_id"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    unit_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("units.id"), nullable=False
-    )
+    unit_id: Mapped[int] = mapped_column(Integer, ForeignKey("units.id"), nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
     estimated_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -210,35 +185,27 @@ class LessonModel(Base):
     __table_args__ = (Index("idx_lessons_section_id", "section_id", "display_order"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    section_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("sections.id"), nullable=False
-    )
+    section_id: Mapped[int] = mapped_column(Integer, ForeignKey("sections.id"), nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
     description: Mapped[str] = mapped_column(String, nullable=False, default="")
     duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    plan_lesson_id: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    plan_lesson_id: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class PracticeModel(Base):
     __tablename__ = "lp_practices"
-    __table_args__ = (
-        Index("idx_lp_practices_section_id", "section_id", "display_order"),
-    )
+    __table_args__ = (Index("idx_lp_practices_section_id", "section_id", "display_order"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    section_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("sections.id"), nullable=False
-    )
+    section_id: Mapped[int] = mapped_column(Integer, ForeignKey("sections.id"), nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
     required_correct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     total_questions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    practice_type: Mapped[Optional[str]] = mapped_column(
-        String, nullable=True, default="practice"
-    )
+    practice_type: Mapped[str | None] = mapped_column(String, nullable=True, default="practice")
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
 
@@ -248,9 +215,7 @@ class QuizModel(Base):
     __table_args__ = (Index("idx_lp_quizzes_section_id", "section_id"),)
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    section_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("sections.id"), nullable=False
-    )
+    section_id: Mapped[int] = mapped_column(Integer, ForeignKey("sections.id"), nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
@@ -259,17 +224,11 @@ class QuizModel(Base):
 class CourseEnrollmentModel(Base):
     __tablename__ = "course_enrollments"
 
-    __table_args__ = (
-        UniqueConstraint("user_id", "course_id", name="uq_enrollment_user_course"),
-    )
+    __table_args__ = (UniqueConstraint("user_id", "course_id", name="uq_enrollment_user_course"),)
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=False
-    )
-    course_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("courses.id"), nullable=False
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey("courses.id"), nullable=False)
     enrolled_at: Mapped[str] = mapped_column(String, nullable=False)
     # 'active' | 'completed' | 'dropped'
     status: Mapped[str] = mapped_column(String, nullable=False, default="active")
@@ -278,38 +237,26 @@ class CourseEnrollmentModel(Base):
 class SectionUnlockOverrideModel(Base):
     __tablename__ = "section_unlock_overrides"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), primary_key=True
-    )
-    section_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("sections.id"), primary_key=True
-    )
-    unlocked_by: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=True
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), primary_key=True)
+    section_id: Mapped[int] = mapped_column(Integer, ForeignKey("sections.id"), primary_key=True)
+    unlocked_by: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
     unlocked_at: Mapped[str] = mapped_column(String, nullable=False)
 
 
 class UserLessonProgressModel(Base):
     __tablename__ = "user_lesson_progress"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), primary_key=True
-    )
-    lesson_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("lessons.id"), primary_key=True
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), primary_key=True)
+    lesson_id: Mapped[int] = mapped_column(Integer, ForeignKey("lessons.id"), primary_key=True)
     status: Mapped[str] = mapped_column(String, nullable=False, default="NOT_STARTED")
-    completed_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)
-    last_accessed_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    completed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    last_accessed_at: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 class UserPracticeProgressModel(Base):
     __tablename__ = "lp_user_practice_progress"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), primary_key=True
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), primary_key=True)
     practice_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("lp_practices.id"), primary_key=True
     )
@@ -321,14 +268,10 @@ class UserPracticeProgressModel(Base):
 class UserQuizProgressModel(Base):
     __tablename__ = "lp_user_quiz_progress"
 
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), primary_key=True
-    )
-    quiz_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("lp_quizzes.id"), primary_key=True
-    )
-    score: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    completed_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), primary_key=True)
+    quiz_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("lp_quizzes.id"), primary_key=True)
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    completed_at: Mapped[str | None] = mapped_column(String, nullable=True)
 
 
 # ── Notes & Flashcards ───────────────────────────────────────────────────────
@@ -343,16 +286,14 @@ class UserNoteModel(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=False
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False)
-    unit_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
-    lesson_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
+    unit_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    lesson_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    updated_at: Mapped[Optional[datetime]] = mapped_column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
@@ -369,25 +310,19 @@ class UserFlashcardModel(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     # NULL = course-scoped; NOT NULL = user-owned
-    user_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=True
-    )
-    created_by: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=False
-    )
+    user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id"), nullable=True)
+    created_by: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     front: Mapped[str] = mapped_column(Text, nullable=False)
     back: Mapped[str] = mapped_column(Text, nullable=False)
     # Exactly one of the three scope columns is set
-    course_id: Mapped[Optional[int]] = mapped_column(
-        Integer, ForeignKey("courses.id"), nullable=True
-    )
-    unit_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
-    lesson_id: Mapped[Optional[uuid.UUID]] = mapped_column(Uuid, nullable=True)
+    course_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("courses.id"), nullable=True)
+    unit_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    lesson_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     is_generated: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    updated_at: Mapped[Optional[datetime]] = mapped_column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
@@ -414,9 +349,7 @@ class UserFlashcardsRequestModel(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[int] = mapped_column(
-        Integer, ForeignKey("users.id"), nullable=False
-    )
+    user_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     scope: Mapped[str] = mapped_column(String, nullable=False)
     target_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
     # pending | in_progress | completed | failed
@@ -424,7 +357,7 @@ class UserFlashcardsRequestModel(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
-    updated_at: Mapped[Optional[datetime]] = mapped_column(
+    updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), onupdate=func.now(), nullable=True
     )
 
@@ -452,6 +385,6 @@ class ItemProgressModel(Base):
     status: Mapped[str] = mapped_column(
         String, nullable=False, default="not_started"
     )  # not_started | in_progress | completed
-    completed_at: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    completed_at: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[str] = mapped_column(String, nullable=False, default="")
     updated_at: Mapped[str] = mapped_column(String, nullable=False, default="")

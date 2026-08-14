@@ -15,6 +15,7 @@ async def create_document(
     storage_path: str,
     content_type: str,
     size_bytes: int,
+    source_type: str | None = None,
 ) -> Dict[str, Any]:
     from datetime import datetime, timezone
 
@@ -26,6 +27,7 @@ async def create_document(
             storage_path=storage_path,
             content_type=content_type,
             size_bytes=size_bytes,
+            source_type=source_type,
             created_at=now,
         )
         session.add(doc)
@@ -36,6 +38,7 @@ async def create_document(
             "storage_path": storage_path,
             "content_type": content_type,
             "size_bytes": size_bytes,
+            "source_type": source_type,
             "created_at": now,
         }
 
@@ -43,9 +46,7 @@ async def create_document(
 async def attach_document_to_course(course_id: int, document_id: str) -> None:
     async with AsyncSession(engine) as session:
         await session.execute(
-            insert(CourseDocumentModel).values(
-                course_id=course_id, document_id=document_id
-            )
+            insert(CourseDocumentModel).values(course_id=course_id, document_id=document_id)
         )
         await session.commit()
 
@@ -53,11 +54,7 @@ async def attach_document_to_course(course_id: int, document_id: str) -> None:
 async def get_document(document_id: str) -> Optional[Dict[str, Any]]:
     async with AsyncSession(engine) as session:
         doc: Optional[DocumentModel] = (
-            (
-                await session.execute(
-                    select(DocumentModel).where(DocumentModel.id == document_id)
-                )
-            )
+            (await session.execute(select(DocumentModel).where(DocumentModel.id == document_id)))
             .scalars()
             .first()
         )
@@ -69,6 +66,7 @@ async def get_document(document_id: str) -> Optional[Dict[str, Any]]:
             "storage_path": doc.storage_path,
             "content_type": doc.content_type,
             "size_bytes": doc.size_bytes,
+            "source_type": getattr(doc, "source_type", None),
             "created_at": doc.created_at,
         }
 
@@ -97,6 +95,7 @@ async def get_course_documents(course_id: int) -> List[Dict[str, Any]]:
                 "storage_path": d.storage_path,
                 "content_type": d.content_type,
                 "size_bytes": d.size_bytes,
+                "source_type": getattr(d, "source_type", None),
                 "created_at": d.created_at,
             }
             for d in docs
@@ -106,9 +105,7 @@ async def get_course_documents(course_id: int) -> List[Dict[str, Any]]:
 async def delete_document(document_id: str) -> bool:
     async with AsyncSession(engine) as session:
         await session.execute(
-            delete(CourseDocumentModel).where(
-                CourseDocumentModel.document_id == document_id
-            )
+            delete(CourseDocumentModel).where(CourseDocumentModel.document_id == document_id)
         )
         result = await session.execute(
             delete(DocumentModel).where(DocumentModel.id == document_id)
@@ -141,6 +138,7 @@ async def get_documents_by_course(course_id: int) -> List[Dict[str, Any]]:
                 "storage_path": d.storage_path,
                 "content_type": d.content_type,
                 "size_bytes": d.size_bytes,
+                "source_type": getattr(d, "source_type", None),
                 "created_at": d.created_at,
             }
             for d in docs

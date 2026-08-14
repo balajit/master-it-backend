@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, RootModel
 from sqlalchemy import create_engine
 
 # Import your manager class
-from sql_metadata_gen import SQLMetadataManager
+from learning_platform.agentic_ops.mcp_server.sql_metadata_gen import SQLMetadataManager
 
 # ==========================================
 # PYDANTIC SCHEMAS
