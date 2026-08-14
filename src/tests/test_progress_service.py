@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from uuid import UUID
+from uuid import UUID
 
 _src_dir: str = str(Path(__file__).resolve().parent.parent)
 if _src_dir not in sys.path:
@@ -156,16 +158,16 @@ class TestDetermineQuizStatus:
 class TestDetermineGoalStatus:
     def test_mastered_when_completed(self):
         goal = GoalResponse(
-            id=1, title="Q1", score=85.0, completed_at="2026-01-20T12:00:00"
+            id=UUID(int=1), title="Q1", score=85.0, completed_at="2026-01-20T12:00:00"
         )
         assert determine_goal_status(goal) == ProgressStatus.MASTERED
 
     def test_attempted_when_score_only(self):
-        goal = GoalResponse(id=1, title="Q1", score=50.0, completed_at=None)
+        goal = GoalResponse(id=UUID(int=1), title="Q1", score=50.0, completed_at=None)
         assert determine_goal_status(goal) == ProgressStatus.ATTEMPTED
 
     def test_not_started_when_no_score(self):
-        goal = GoalResponse(id=1, title="Q1", score=None, completed_at=None)
+        goal = GoalResponse(id=UUID(int=1), title="Q1", score=None, completed_at=None)
         assert determine_goal_status(goal) == ProgressStatus.NOT_STARTED
 
 
@@ -213,7 +215,7 @@ class TestMergePracticeStatus:
     def test_merges_progress_into_practices(self):
         practices = [
             {
-                "id": 1,
+                "id": UUID(int=1), 
                 "section_id": 10,
                 "title": "P1",
                 "required_correct": 8,
@@ -222,8 +224,8 @@ class TestMergePracticeStatus:
             },
         ]
         progress_map = {
-            1: {
-                "practice_id": 1,
+            UUID(int=1): {
+                "practice_id": UUID(int=1),
                 "attempts": 3,
                 "best_score": 9.0,
                 "status": "COMPLETED",
@@ -241,10 +243,10 @@ class TestMergePracticeStatus:
 class TestMergeQuizStatus:
     def test_merges_progress_into_quizzes(self):
         quizzes = [
-            {"id": 1, "section_id": 10, "title": "Q1"},
+            {"id": UUID(int=1), "section_id": 10, "title": "Q1"},
         ]
         progress_map = {
-            1: {"quiz_id": 1, "score": 85.0, "completed_at": "2026-01-20T12:00:00"},
+            UUID(int=1): {"quiz_id": UUID(int=1), "score": 85.0, "completed_at": "2026-01-20T12:00:00"},
         }
         result = merge_quiz_status(quizzes, progress_map)
         assert len(result) == 1
@@ -285,7 +287,7 @@ def _lesson(status: str, lesson_id: int = 1) -> LessonResponse:
     )
 
 
-def _practice(status: str, practice_id: int = 1) -> PracticeResponse:
+def _practice(status: str, practice_id: UUID = UUID(int=1)) -> PracticeResponse:
     return PracticeResponse(
         id=practice_id,
         title="P",
@@ -296,7 +298,7 @@ def _practice(status: str, practice_id: int = 1) -> PracticeResponse:
     )
 
 
-def _goal(status: str, goal_id: int = 1) -> GoalResponse:
+def _goal(status: str, goal_id: UUID = UUID(int=1)) -> GoalResponse:
     score = 85.0 if status == "MASTERED" else (45.0 if status == "ATTEMPTED" else None)
     completed = "2026-01-20T12:00:00" if status == "MASTERED" else None
     return GoalResponse(

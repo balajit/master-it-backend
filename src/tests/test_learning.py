@@ -6,6 +6,7 @@ import asyncio
 import sys
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -93,7 +94,7 @@ MOCK_LESSON = {
 }
 
 MOCK_PRACTICE = {
-    "id": 1,
+    "id": UUID(int=1),
     "section_id": 1,
     "title": "Practice 1",
     "required_correct": 8,
@@ -104,7 +105,7 @@ MOCK_PRACTICE = {
 }
 
 MOCK_QUIZ = {
-    "id": 1,
+    "id": UUID(int=2),
     "section_id": 1,
     "title": "Quiz 1",
     "created_at": "2026-01-01T00:00:00",
@@ -532,7 +533,9 @@ class TestPractices:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.delete("/api/practices/1")
+                    return await c.delete(
+                        "/api/practices/00000000-0000-0000-0000-000000000000"
+                    )
 
         resp = asyncio.run(_run())
         assert resp.status_code == 204
@@ -582,7 +585,9 @@ class TestQuizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.get("/api/quizzes/1")
+                    return await c.get(
+                        "/api/quizzes/00000000-0000-0000-0000-000000000000"
+                    )
 
         resp = asyncio.run(_run())
         assert resp.status_code == 200
@@ -615,7 +620,9 @@ class TestQuizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.delete("/api/quizzes/1")
+                    return await c.delete(
+                        "/api/quizzes/00000000-0000-0000-0000-000000000000"
+                    )
 
         resp = asyncio.run(_run())
         assert resp.status_code == 204

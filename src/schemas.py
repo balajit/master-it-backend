@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime
-from typing import Annotated, Any, List, Literal, Optional
+from typing import Annotated, Any, List, Literal, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field, model_validator
@@ -532,7 +532,7 @@ class PracticeUpdate(BaseModel):
 class PracticeCrudResponse(BaseModel):
     """Response for practice CRUD operations — used by learning router."""
 
-    id: int
+    id: UUID
     section_id: int
     title: str
     required_correct: int
@@ -553,7 +553,7 @@ class QuizUpdate(BaseModel):
 class QuizCrudResponse(BaseModel):
     """Response for quiz CRUD operations — used by learning router."""
 
-    id: int
+    id: UUID
     section_id: int
     title: str
     created_at: str
@@ -684,7 +684,7 @@ class ProgressStats(BaseModel):
 class GoalResponse(BaseModel):
     """A quiz/goal within a section — renamed from QuizWithProgress."""
 
-    id: int
+    id: UUID
     title: str
     description: str = ""  # TODO: derive from db column once added
     score: Optional[float] = None
@@ -715,7 +715,7 @@ class LessonResponse(BaseModel):
 class PracticeResponse(BaseModel):
     """A practice activity within a section — clean response serializer."""
 
-    id: int
+    id: UUID
     title: str
     description: str = ""  # TODO: derive from db column once added
     required_correct: int
@@ -734,7 +734,7 @@ class PracticeResponse(BaseModel):
 class ProgressSquareResponse(BaseModel):
     """A single square in the progress grid."""
 
-    id: int
+    id: Union[int, UUID]
     title: str
     section_id: int
     section_title: str

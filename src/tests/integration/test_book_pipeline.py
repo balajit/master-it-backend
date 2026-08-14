@@ -1014,6 +1014,8 @@ async def test_book_pipeline_run_calls_assembler_and_saves() -> None:
                 or setattr(self, "_book_repo", AsyncMock())
                 or setattr(self, "_doc_repo", AsyncMock())
                 or setattr(self, "_unit_repo", AsyncMock())
+                or setattr(self, "_image_repo", AsyncMock())
+                or setattr(self, "_agent_process_repo", AsyncMock())
             ),
         ),
     ):
@@ -1022,6 +1024,8 @@ async def test_book_pipeline_run_calls_assembler_and_saves() -> None:
         pipeline._unit_repo.find_by_document = AsyncMock(return_value=fake_units)
         pipeline._assembler.assemble = MagicMock(return_value=fake_book)
         pipeline._book_repo.save_book = AsyncMock()
+        pipeline._image_repo.hydrate_document_images = AsyncMock(return_value=0)
+        pipeline._agent_process_repo.create_entry = AsyncMock()
 
         result = await pipeline.run(doc_id)
 
@@ -1029,6 +1033,10 @@ async def test_book_pipeline_run_calls_assembler_and_saves() -> None:
     pipeline._unit_repo.find_by_document.assert_awaited_once_with(doc_id)
     pipeline._assembler.assemble.assert_called_once_with(fake_units, fake_doc)
     pipeline._book_repo.save_book.assert_awaited_once()
+    pipeline._image_repo.hydrate_document_images.assert_awaited_once_with(
+        doc_id, fake_doc.nodes
+    )
+    pipeline._agent_process_repo.create_entry.assert_awaited_once_with(str(doc_id))
 
     assert result.document_id == doc_id
     assert len(result.chapters) == 1

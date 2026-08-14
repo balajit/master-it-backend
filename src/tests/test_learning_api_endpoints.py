@@ -10,6 +10,7 @@ import asyncio
 import sys
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -84,7 +85,7 @@ MOCK_LESSON: dict[str, Any] = {
 }
 
 MOCK_PRACTICE: dict[str, Any] = {
-    "id": 1,
+    "id": UUID("11111111-1111-1111-1111-111111111111"),
     "section_id": 1,
     "title": "Practice 1",
     "required_correct": 8,
@@ -95,7 +96,7 @@ MOCK_PRACTICE: dict[str, Any] = {
 }
 
 MOCK_QUIZ: dict[str, Any] = {
-    "id": 1,
+    "id": UUID("22222222-2222-2222-2222-222222222222"),
     "section_id": 1,
     "title": "Quiz 1",
     "created_at": "2026-01-01T00:00:00",
@@ -121,7 +122,7 @@ MOCK_LESSON_PROGRESS: dict[str, Any] = {
 
 MOCK_PRACTICE_PROGRESS: dict[str, Any] = {
     "user_id": 1,
-    "practice_id": 1,
+    "practice_id": UUID("11111111-1111-1111-1111-111111111111"),
     "attempts": 3,
     "best_score": 9.0,
     "status": "MASTERED",
@@ -129,7 +130,7 @@ MOCK_PRACTICE_PROGRESS: dict[str, Any] = {
 
 MOCK_QUIZ_PROGRESS: dict[str, Any] = {
     "user_id": 1,
-    "quiz_id": 1,
+    "quiz_id": UUID("22222222-2222-2222-2222-222222222222"),
     "score": 85.0,
     "completed_at": "2026-01-15T10:00:00",
 }
@@ -236,7 +237,9 @@ class TestAuthentication:
     def test_v1_submit_practice_no_auth(self) -> None:
         assert (
             self._test_unauthenticated(
-                "POST", "/api/v1/practices/1/submit", {"score": 8.0}
+                "POST",
+                "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
+                {"score": 8.0},
             )
             == 401
         )
@@ -244,7 +247,9 @@ class TestAuthentication:
     def test_v1_submit_quiz_no_auth(self) -> None:
         assert (
             self._test_unauthenticated(
-                "POST", "/api/v1/quizzes/1/submit", {"score": 85.0}
+                "POST",
+                "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
+                {"score": 85.0},
             )
             == 401
         )
@@ -882,7 +887,9 @@ class TestPracticesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/practices/1")
+                    resp = await c.get(
+                        "/api/practices/11111111-1111-1111-1111-111111111111"
+                    )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -899,7 +906,9 @@ class TestPracticesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/practices/999")
+                    resp = await c.get(
+                        "/api/practices/00000000-0000-0000-0000-000000000000"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -927,7 +936,9 @@ class TestPracticesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.delete("/api/practices/1")
+                    resp = await c.delete(
+                        "/api/practices/11111111-1111-1111-1111-111111111111"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 204
@@ -979,7 +990,9 @@ class TestQuizzesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/quizzes/1")
+                    resp = await c.get(
+                        "/api/quizzes/22222222-2222-2222-2222-222222222222"
+                    )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -994,7 +1007,9 @@ class TestQuizzesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/quizzes/999")
+                    resp = await c.get(
+                        "/api/quizzes/00000000-0000-0000-0000-000000000000"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -1022,7 +1037,9 @@ class TestQuizzesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.delete("/api/quizzes/1")
+                    resp = await c.delete(
+                        "/api/quizzes/22222222-2222-2222-2222-222222222222"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 204
@@ -1102,14 +1119,14 @@ class TestV1QuizSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/quizzes/1/submit",
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
                         json={"score": 85.0},
                     )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
         assert status == 200
-        assert data["quiz_id"] == 1
+        assert data["quiz_id"] == "22222222-2222-2222-2222-222222222222"
         assert data["score"] == 85.0
         assert data["passed"] is True
 
@@ -1133,7 +1150,7 @@ class TestV1QuizSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/quizzes/1/submit",
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
                         json={"score": 50.0},
                     )
                     return resp.status_code, resp.json()
@@ -1162,7 +1179,7 @@ class TestV1QuizSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/quizzes/1/submit",
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
                         json={"score": 70.0},
                     )
                     return resp.status_code, resp.json()
@@ -1180,7 +1197,7 @@ class TestV1QuizSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/quizzes/999/submit",
+                        "/api/v1/quizzes/00000000-0000-0000-0000-000000000000/submit",
                         json={"score": 85.0},
                     )
                     return resp.status_code
@@ -1207,7 +1224,7 @@ class TestV1QuizSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/quizzes/1/submit",
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
                         json={"score": 0.0},
                     )
                     return resp.status_code, resp.json()
@@ -1236,7 +1253,7 @@ class TestV1QuizSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/quizzes/1/submit",
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
                         json={"score": 100.0},
                     )
                     return resp.status_code, resp.json()
@@ -1282,14 +1299,14 @@ class TestV1PracticeSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/practices/1/submit",
+                        "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
                         json={"score": 9.0},
                     )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
         assert status == 200
-        assert data["practice_id"] == 1
+        assert data["practice_id"] == str(MOCK_PRACTICE["id"])
         assert data["score"] == 9.0
         assert data["passed"] is True
         assert data["attempts"] == 1
@@ -1323,7 +1340,7 @@ class TestV1PracticeSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/practices/1/submit",
+                        "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
                         json={"score": 5.0},
                     )
                     return resp.status_code, resp.json()
@@ -1351,7 +1368,7 @@ class TestV1PracticeSubmission:
                     new_callable=AsyncMock,
                     return_value={
                         "user_id": 1,
-                        "practice_id": 1,
+                        "practice_id": UUID(int=1),
                         "attempts": 2,
                         "best_score": 7.0,
                         "status": "ATTEMPTED",
@@ -1366,7 +1383,7 @@ class TestV1PracticeSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/practices/1/submit",
+                        "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
                         json={"score": 6.0},
                     )
                     return resp.status_code, resp.json()
@@ -1394,7 +1411,7 @@ class TestV1PracticeSubmission:
                     new_callable=AsyncMock,
                     return_value={
                         "user_id": 1,
-                        "practice_id": 1,
+                        "practice_id": UUID(int=1),
                         "attempts": 2,
                         "best_score": 9.0,
                         "status": "MASTERED",
@@ -1409,7 +1426,7 @@ class TestV1PracticeSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/practices/1/submit",
+                        "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
                         json={"score": 5.0},
                     )
                     return resp.status_code, resp.json()
@@ -1427,7 +1444,7 @@ class TestV1PracticeSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/practices/999/submit",
+                        "/api/v1/practices/00000000-0000-0000-0000-000000000000/submit",
                         json={"score": 10.0},
                     )
                     return resp.status_code
@@ -1463,7 +1480,7 @@ class TestV1PracticeSubmission:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.post(
-                        "/api/v1/practices/1/submit",
+                        "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
                         json={"score": 0.0},
                     )
                     return resp.status_code, resp.json()
@@ -1606,7 +1623,7 @@ class TestV1ProgressUpdates:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.patch(
-                        "/api/v1/users/me/practices/1",
+                        "/api/v1/users/me/practices/11111111-1111-1111-1111-111111111111",
                         json={"attempts": 1, "best_score": 8.0, "status": "MASTERED"},
                     )
                     return resp.status_code, resp.json()
@@ -1624,7 +1641,7 @@ class TestV1ProgressUpdates:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.patch(
-                        "/api/v1/users/me/practices/999",
+                        "/api/v1/users/me/practices/00000000-0000-0000-0000-000000000000",
                         json={"attempts": 1, "best_score": 5.0, "status": "ATTEMPTED"},
                     )
                     return resp.status_code
@@ -1656,7 +1673,7 @@ class TestV1ProgressUpdates:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.patch(
-                        "/api/v1/users/me/quizzes/1",
+                        "/api/v1/users/me/quizzes/22222222-2222-2222-2222-222222222222",
                         json={"score": 90.0},
                     )
                     return resp.status_code, resp.json()
@@ -1674,7 +1691,7 @@ class TestV1ProgressUpdates:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     resp = await c.patch(
-                        "/api/v1/users/me/quizzes/999",
+                        "/api/v1/users/me/quizzes/00000000-0000-0000-0000-000000000000",
                         json={"score": 100.0},
                     )
                     return resp.status_code
@@ -1778,7 +1795,9 @@ class TestUserProgressCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/users/1/practices/1/progress")
+                    resp = await c.get(
+                        "/api/users/1/practices/11111111-1111-1111-1111-111111111111/progress"
+                    )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -1795,7 +1814,9 @@ class TestUserProgressCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/users/1/practices/999/progress")
+                    resp = await c.get(
+                        "/api/users/1/practices/00000000-0000-0000-0000-000000000000/progress"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -1810,7 +1831,9 @@ class TestUserProgressCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/users/1/quizzes/1/progress")
+                    resp = await c.get(
+                        "/api/users/1/quizzes/22222222-2222-2222-2222-222222222222/progress"
+                    )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -1827,7 +1850,9 @@ class TestUserProgressCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/users/1/quizzes/999/progress")
+                    resp = await c.get(
+                        "/api/users/1/quizzes/00000000-0000-0000-0000-000000000000/progress"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -1913,7 +1938,9 @@ class TestV1GetEntitiesWithProgress:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/v1/practices/1")
+                    resp = await c.get(
+                        "/api/v1/practices/11111111-1111-1111-1111-111111111111"
+                    )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -1938,7 +1965,9 @@ class TestV1GetEntitiesWithProgress:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/v1/quizzes/1")
+                    resp = await c.get(
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222"
+                    )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -1962,7 +1991,9 @@ class TestV1GetEntitiesWithProgress:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get("/api/v1/quizzes/1")
+                    resp = await c.get(
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222"
+                    )
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())

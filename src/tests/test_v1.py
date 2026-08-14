@@ -6,6 +6,7 @@ import asyncio
 import sys
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 from unittest.mock import AsyncMock, patch
 
 import httpx
@@ -69,7 +70,7 @@ MOCK_LESSON: dict[str, Any] = {
 }
 
 MOCK_PRACTICE: dict[str, Any] = {
-    "id": 1,
+    "id": UUID(int=1),
     "section_id": 1,
     "title": "Practice 1",
     "required_correct": 8,
@@ -80,7 +81,7 @@ MOCK_PRACTICE: dict[str, Any] = {
 }
 
 MOCK_QUIZ: dict[str, Any] = {
-    "id": 1,
+    "id": UUID(int=2),
     "section_id": 1,
     "title": "Quiz 1",
     "created_at": "2026-01-01T00:00:00",
@@ -396,7 +397,7 @@ class TestV1Practices:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.get("/api/v1/practices/1")
+                    return await c.get(f"/api/v1/practices/{MOCK_PRACTICE['id']}")
 
         resp = asyncio.run(_run())
         assert resp.status_code == 200
@@ -416,7 +417,9 @@ class TestV1Practices:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.get("/api/v1/practices/999")
+                    return await c.get(
+                        "/api/v1/practices/00000000-0000-0000-0000-000000000000"
+                    )
 
         resp = asyncio.run(_run())
         assert resp.status_code == 404
@@ -455,14 +458,14 @@ class TestV1Practices:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.post(
-                        "/api/v1/practices/1/submit",
+                        f"/api/v1/practices/{MOCK_PRACTICE['id']}/submit",
                         json={"answers": [1, 2, 3], "score": 9.0},
                     )
 
         resp = asyncio.run(_run())
         assert resp.status_code == 200
         data = resp.json()
-        assert data["practice_id"] == 1
+        assert data["practice_id"] == str(MOCK_PRACTICE["id"])
         assert data["score"] == 9.0
         assert data["passed"] is True
         assert data["attempts"] == 1
@@ -502,7 +505,7 @@ class TestV1Practices:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.post(
-                        "/api/v1/practices/1/submit",
+                        f"/api/v1/practices/{MOCK_PRACTICE['id']}/submit",
                         json={"answers": [1], "score": 5.0},
                     )
 
@@ -525,7 +528,7 @@ class TestV1Practices:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.post(
-                        "/api/v1/practices/999/submit",
+                        "/api/v1/practices/00000000-0000-0000-0000-000000000000/submit",
                         json={"score": 10.0},
                     )
 
@@ -552,7 +555,7 @@ class TestV1Practices:
                     new_callable=AsyncMock,
                     return_value={
                         "user_id": 1,
-                        "practice_id": 1,
+                        "practice_id": UUID(int=1),
                         "attempts": 2,
                         "best_score": 7.0,
                         "status": "ATTEMPTED",
@@ -571,7 +574,7 @@ class TestV1Practices:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.post(
-                        "/api/v1/practices/1/submit",
+                        f"/api/v1/practices/{MOCK_PRACTICE['id']}/submit",
                         json={"score": 6.0},
                     )
 
@@ -602,7 +605,7 @@ class TestV1Quizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.get("/api/v1/quizzes/1")
+                    return await c.get(f"/api/v1/quizzes/{MOCK_QUIZ['id']}")
 
         resp = asyncio.run(_run())
         assert resp.status_code == 200
@@ -625,7 +628,7 @@ class TestV1Quizzes:
                     new_callable=AsyncMock,
                     return_value={
                         "user_id": 1,
-                        "quiz_id": 1,
+                        "quiz_id": UUID(int=2),
                         "score": 85.0,
                         "completed_at": "2026-01-15T10:00:00",
                     },
@@ -634,7 +637,7 @@ class TestV1Quizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.get("/api/v1/quizzes/1")
+                    return await c.get(f"/api/v1/quizzes/{MOCK_QUIZ['id']}")
 
         resp = asyncio.run(_run())
         assert resp.status_code == 200
@@ -654,7 +657,9 @@ class TestV1Quizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.get("/api/v1/quizzes/999")
+                    return await c.get(
+                        "/api/v1/quizzes/00000000-0000-0000-0000-000000000000"
+                    )
 
         resp = asyncio.run(_run())
         assert resp.status_code == 404
@@ -687,14 +692,14 @@ class TestV1Quizzes:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.post(
-                        "/api/v1/quizzes/1/submit",
+                        f"/api/v1/quizzes/{MOCK_QUIZ['id']}/submit",
                         json={"answers": [1, 2, 3], "score": 85.0},
                     )
 
         resp = asyncio.run(_run())
         assert resp.status_code == 200
         data = resp.json()
-        assert data["quiz_id"] == 1
+        assert data["quiz_id"] == str(MOCK_QUIZ["id"])
         assert data["score"] == 85.0
         assert data["passed"] is True
         assert "completed_at" in data
@@ -727,7 +732,7 @@ class TestV1Quizzes:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.post(
-                        "/api/v1/quizzes/1/submit",
+                        f"/api/v1/quizzes/{MOCK_QUIZ['id']}/submit",
                         json={"score": 50.0},
                     )
 
@@ -749,7 +754,7 @@ class TestV1Quizzes:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.post(
-                        "/api/v1/quizzes/999/submit",
+                        "/api/v1/quizzes/00000000-0000-0000-0000-000000000000/submit",
                         json={"score": 100.0},
                     )
 
@@ -912,7 +917,7 @@ class TestV1UserProgressUpdate:
                     new_callable=AsyncMock,
                     return_value={
                         "user_id": 1,
-                        "practice_id": 1,
+                        "practice_id": UUID(int=1),
                         "attempts": 1,
                         "best_score": 8.0,
                         "status": "mastered",
@@ -926,7 +931,7 @@ class TestV1UserProgressUpdate:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.patch(
-                        "/api/v1/users/me/practices/1",
+                        f"/api/v1/users/me/practices/{MOCK_PRACTICE['id']}",
                         json={
                             "attempts": 1,
                             "best_score": 8.0,
@@ -953,7 +958,7 @@ class TestV1UserProgressUpdate:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.patch(
-                        "/api/v1/users/me/practices/999",
+                        "/api/v1/users/me/practices/00000000-0000-0000-0000-000000000000",
                         json={"attempts": 1, "best_score": 5.0, "status": "ATTEMPTED"},
                     )
 
@@ -985,7 +990,7 @@ class TestV1UserProgressUpdate:
                     new_callable=AsyncMock,
                     return_value={
                         "user_id": 1,
-                        "quiz_id": 1,
+                        "quiz_id": UUID(int=2),
                         "score": 90.0,
                         "completed_at": "2026-01-15T10:00:00",
                     },
@@ -998,7 +1003,7 @@ class TestV1UserProgressUpdate:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.patch(
-                        "/api/v1/users/me/quizzes/1",
+                        f"/api/v1/users/me/quizzes/{MOCK_QUIZ['id']}",
                         json={"score": 90.0},
                     )
 
@@ -1020,7 +1025,7 @@ class TestV1UserProgressUpdate:
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
                     return await c.patch(
-                        "/api/v1/users/me/quizzes/999",
+                        "/api/v1/users/me/quizzes/00000000-0000-0000-0000-000000000000",
                         json={"score": 100.0},
                     )
 

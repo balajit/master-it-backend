@@ -18,6 +18,9 @@ from services.learning import (
     invalidate_study_page_cache,
 )
 
+MOCK_PRACTICE_ID: str = "11111111-1111-1111-1111-111111111111"
+MOCK_QUIZ_ID: str = "22222222-2222-2222-2222-222222222222"
+
 # Reuse a single event loop for all tests in this module to avoid
 # "Future attached to a different loop" errors from SQLAlchemy's async pool.
 _loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
@@ -81,7 +84,7 @@ MOCK_LESSON: Dict[str, Any] = {
 }
 
 MOCK_PRACTICE: Dict[str, Any] = {
-    "id": 200,
+    "id": MOCK_PRACTICE_ID,
     "section_id": 10,
     "title": "Practice 1",
     "required_correct": 8,
@@ -92,7 +95,7 @@ MOCK_PRACTICE: Dict[str, Any] = {
 }
 
 MOCK_QUIZ: Dict[str, Any] = {
-    "id": 300,
+    "id": MOCK_QUIZ_ID,
     "section_id": 10,
     "title": "Quiz 1",
     "created_at": "2026-01-01T00:00:00",
@@ -258,9 +261,9 @@ class TestGetUnitDetails:
         async def _run():
             with _patch_batch(
                 practice_progress={
-                    200: {
+                    MOCK_PRACTICE_ID: {
                         "user_id": 1,
-                        "practice_id": 200,
+                        "practice_id": MOCK_PRACTICE_ID,
                         "attempts": 3,
                         "best_score": 9.0,
                         "status": "MASTERED",
@@ -279,9 +282,9 @@ class TestGetUnitDetails:
         async def _run():
             with _patch_batch(
                 quiz_progress={
-                    300: {
+                    MOCK_QUIZ_ID: {
                         "user_id": 1,
-                        "quiz_id": 300,
+                        "quiz_id": MOCK_QUIZ_ID,
                         "score": 85.0,
                         "completed_at": "2026-01-15T10:00:00",
                     }

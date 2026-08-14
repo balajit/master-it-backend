@@ -268,7 +268,7 @@ class TestV1EndpointsRequireAuth:
                 transport=transport, base_url="http://test"
             ) as client:
                 resp = await client.post(
-                    "/api/v1/practices/1/submit",
+                    "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
                     json={"correct": 8, "total": 10},
                 )
                 return resp.status_code
@@ -283,7 +283,7 @@ class TestV1EndpointsRequireAuth:
                 transport=transport, base_url="http://test"
             ) as client:
                 resp = await client.post(
-                    "/api/v1/quizzes/1/submit",
+                    "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
                     json={"score": 85.0},
                 )
                 return resp.status_code

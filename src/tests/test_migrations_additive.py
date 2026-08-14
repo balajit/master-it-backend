@@ -29,6 +29,9 @@ ROOT: Path = Path(__file__).resolve().parent.parent.parent
 VERSIONS_DIR: Path = ROOT / "alembic" / "versions"
 
 _DROP_EXECUTE_RE: re.Pattern[str] = re.compile(r"\b(DROP|TRUNCATE)\b", re.IGNORECASE)
+_INSERT_SELECT_RE: re.Pattern[str] = re.compile(
+    r"\bINSERT\s+INTO\b.+\bSELECT\b.+\bFROM\b", re.IGNORECASE | re.DOTALL
+)
 
 
 def _call_name(node: ast.Call) -> str | None:
@@ -80,12 +83,28 @@ def test_upgrade_is_additive(path: Path) -> None:
 
     calls = _walk_batch_nodes(upgrade.body)
 
+    # The create-copy-drop rename pattern (create the new table, backfill rows
+    # via INSERT ... SELECT, then drop the old table) is the strategy AGENTS.md
+    # sanctions for renames/PK type changes.  A drop_table is only allowed when
+    # the same upgrade() also creates a table and copies data into it.
+    has_create_table: bool = any(_call_name(call) == "create_table" for call in calls)
+    has_backfill: bool = any(
+        _call_name(call) == "execute"
+        and call.args
+        and (sql := _string_literal(call.args[0])) is not None
+        and _INSERT_SELECT_RE.search(sql)
+        for call in calls
+    )
+
     for call in calls:
         name = _call_name(call)
         if name in {"drop_table"}:
+            if has_create_table and has_backfill:
+                continue
             pytest.fail(
-                f"{path.name}: upgrade() calls op.drop_table — dropping a table "
-                "is never backward compatible. Add a new table instead."
+                f"{path.name}: upgrade() calls op.drop_table without a "
+                "create-then-copy-then-drop rename (create_table + "
+                "INSERT ... SELECT backfill). Add a new table instead."
             )
         if name == "execute":
             sql = _string_literal(call.args[0]) if call.args else None

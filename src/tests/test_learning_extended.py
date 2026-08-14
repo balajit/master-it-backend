@@ -12,6 +12,8 @@ import asyncio
 import sys
 from pathlib import Path
 from typing import Any
+from uuid import UUID
+from uuid import UUID
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from httpx import ASGITransport, AsyncClient
@@ -176,12 +178,12 @@ class TestLockedLessons:
         # but we test locked by checking that locked GoalResponse produces LOCKED behavior.
         # determine_goal_status takes GoalResponse; locking is done at the merge layer.
         # Best we can do: show NOT_STARTED for no data.
-        goal = GoalResponse(id=40, title="Goal 40")
+        goal = GoalResponse(id=UUID(int=40), title="Goal 40")
         status = determine_goal_status(goal)
         assert status == ProgressStatus.NOT_STARTED
 
     def test_goal_not_locked_not_attempted(self) -> None:
-        goal = GoalResponse(id=40, title="Goal 40")
+        goal = GoalResponse(id=UUID(int=40), title="Goal 40")
         status = determine_goal_status(goal)
         assert status == ProgressStatus.NOT_STARTED
 
@@ -276,7 +278,9 @@ class TestMissingEntity404:
                 async with AsyncClient(
                     transport=transport, base_url="http://test"
                 ) as client:
-                    resp = await client.get("/api/practices/99999")
+                    resp = await client.get(
+                        "/api/practices/00000000-0000-0000-0000-000000000000"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -293,7 +297,9 @@ class TestMissingEntity404:
                 async with AsyncClient(
                     transport=transport, base_url="http://test"
                 ) as client:
-                    resp = await client.get("/api/quizzes/99999")
+                    resp = await client.get(
+                        "/api/quizzes/00000000-0000-0000-0000-000000000000"
+                    )
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -387,7 +393,9 @@ class TestPracticeRequiredCorrectZero:
 
     def test_goal_mastered_when_completed(self) -> None:
         # GoalResponse with completed_at → MASTERED
-        goal = GoalResponse(id=1, title="Goal", completed_at="2026-01-15", score=10.0)
+        goal = GoalResponse(
+            id=UUID(int=1), title="Goal", completed_at="2026-01-15", score=10.0
+        )
         status = determine_goal_status(goal)
         assert status == ProgressStatus.MASTERED
 
@@ -497,16 +505,16 @@ class TestMergeStatuses:
 
         practices = [
             {
-                "id": 1,
+                "id": UUID(int=1),
                 "title": "P",
                 "required_correct": 8,
                 "total_questions": 10,
                 "display_order": 1,
             }
         ]
-        progress_map = {
-            1: {
-                "practice_id": 1,
+        progress_map: dict[Any, dict[str, Any]] = {
+            UUID(int=1): {
+                "practice_id": UUID(int=1),
                 "attempts": 5,
                 "best_score": 9.0,
                 "status": "IN_PROGRESS",
@@ -573,7 +581,7 @@ class TestProgressSquares:
         from schemas import PracticeResponse, SectionResponse
 
         practice = PracticeResponse(
-            id=1,
+            id=UUID(int=1),
             title="Practice 1",
             required_correct=5,
             total_questions=10,
@@ -660,7 +668,7 @@ class TestQuizSubmissionEdgeCases:
                     transport=transport, base_url="http://test"
                 ) as client:
                     resp = await client.post(
-                        "/api/v1/quizzes/99999/submit",
+                        "/api/v1/quizzes/00000000-0000-0000-0000-000000000000/submit",
                         json={"score": 85.0},
                     )
                     return resp.status_code
@@ -676,7 +684,11 @@ class TestQuizSubmissionEdgeCases:
                 patch(
                     "routers.v1.get_quiz",
                     new_callable=AsyncMock,
-                    return_value={"id": 1, "title": "Quiz 1", "section_id": 1},
+                    return_value={
+                        "id": UUID(int=1),
+                        "title": "Quiz 1",
+                        "section_id": 1,
+                    },
                 ),
                 patch(
                     "routers.v1.get_user_quiz_progress",
@@ -695,7 +707,7 @@ class TestQuizSubmissionEdgeCases:
                     transport=transport, base_url="http://test"
                 ) as client:
                     resp = await client.post(
-                        "/api/v1/quizzes/1/submit",
+                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222/submit",
                         json={"score": 70.0},
                     )
                     return resp.status_code
@@ -731,7 +743,7 @@ class TestPracticeSubmissionEdgeCases:
                     transport=transport, base_url="http://test"
                 ) as client:
                     resp = await client.post(
-                        "/api/v1/practices/99999/submit",
+                        "/api/v1/practices/00000000-0000-0000-0000-000000000000/submit",
                         json={"score": 5.0},
                     )
                     return resp.status_code
@@ -747,7 +759,7 @@ class TestPracticeSubmissionEdgeCases:
                     "routers.v1.get_practice",
                     new_callable=AsyncMock,
                     return_value={
-                        "id": 1,
+                        "id": UUID(int=1),
                         "title": "P",
                         "section_id": 1,
                         "required_correct": 8,
@@ -772,7 +784,7 @@ class TestPracticeSubmissionEdgeCases:
                     transport=transport, base_url="http://test"
                 ) as client:
                     resp = await client.post(
-                        "/api/v1/practices/1/submit",
+                        "/api/v1/practices/11111111-1111-1111-1111-111111111111/submit",
                         json={"score": 0.0},
                     )
                     return resp.status_code
@@ -913,7 +925,7 @@ class TestCacheInvalidation:
     def test_create_lesson_invalidates_cache(self) -> None:
         transport = ASGITransport(app=app)
         mock_section = {
-            "id": 1,
+            "id": UUID(int=1),
             "unit_id": 1,
             "title": "S",
             "estimated_minutes": 10,
@@ -980,7 +992,7 @@ class TestCacheInvalidation:
             "updated_at": "2026-01-01",
         }
         mock_practice = {
-            "id": 1,
+            "id": UUID(int=1),
             "section_id": 1,
             "title": "X",
             "required_correct": 0,
@@ -1067,17 +1079,19 @@ class TestGoalStatusEdgeCases:
     """Goal status with various GoalResponse states."""
 
     def test_mastered_when_completed_at_set(self) -> None:
-        goal = GoalResponse(id=1, title="Goal", completed_at="2026-01-15", score=9.0)
+        goal = GoalResponse(
+            id=UUID(int=1), title="Goal", completed_at="2026-01-15", score=9.0
+        )
         status = determine_goal_status(goal)
         assert status == ProgressStatus.MASTERED
 
     def test_attempted_when_score_but_no_completed_at(self) -> None:
-        goal = GoalResponse(id=1, title="Goal", score=5.0)
+        goal = GoalResponse(id=UUID(int=1), title="Goal", score=5.0)
         status = determine_goal_status(goal)
         assert status == ProgressStatus.ATTEMPTED
 
     def test_not_started_when_no_score_or_completion(self) -> None:
-        goal = GoalResponse(id=1, title="Goal")
+        goal = GoalResponse(id=UUID(int=1), title="Goal")
         status = determine_goal_status(goal)
         assert status == ProgressStatus.NOT_STARTED
 

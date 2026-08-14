@@ -84,15 +84,21 @@ class TestProductionStart:
         )
 
         try:
-            # Wait for the server to start
-            time.sleep(5)
-            assert proc.poll() is None, (
-                f"Server exited early with code {proc.returncode}"
-            )
-
-            # Hit health endpoint
             with httpx.Client(base_url="http://127.0.0.1:5099") as client:
-                resp = client.get("/health")
+                resp = None
+                for _ in range(15):
+                    if proc.poll() is not None:
+                        break
+                    try:
+                        resp = client.get("/health")
+                        if resp.status_code == 200:
+                            break
+                    except httpx.HTTPError:
+                        time.sleep(1)
+                assert proc.poll() is None, (
+                    f"Server exited early with code {proc.returncode}"
+                )
+                assert resp is not None
                 assert resp.status_code == 200
                 assert resp.json() == {"status": "ok"}
         finally:

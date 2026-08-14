@@ -32,6 +32,18 @@ os.environ.setdefault("JWT_SECRET", "test-jwt-secret")
 os.environ.setdefault("S3_ACCESS_KEY", "minioadmin")
 os.environ.setdefault("S3_SECRET_KEY", "minioadmin")
 
+
+def pytest_ignore_collect(collection_path: Path, config: pytest.Config) -> bool:
+    """Keep integration tests out of the default src/tests collection.
+
+    The integration package needs its own Postgres-backed fixture setup and
+    must be run explicitly with ``RUN_INTEGRATION_TESTS=1``.
+    """
+    if "integration" not in collection_path.parts:
+        return False
+    return os.environ.get("RUN_INTEGRATION_TESTS") != "1"
+
+
 # ── Single session-level event loop ──────────────────────────────────────────
 
 _SESSION_LOOP: asyncio.AbstractEventLoop = asyncio.new_event_loop()

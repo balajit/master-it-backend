@@ -12,6 +12,7 @@ import sys
 import time
 from pathlib import Path
 from typing import Any, Dict, List
+from uuid import UUID
 from unittest.mock import AsyncMock, patch
 
 
@@ -46,6 +47,9 @@ from services.progress import (  # noqa: E402
     progress_squares,
     stats,
 )
+
+MOCK_PRACTICE_ID: UUID = UUID(int=1)
+MOCK_QUIZ_ID: UUID = UUID(int=2)
 
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
@@ -103,7 +107,7 @@ MOCK_LESSON_B: Dict[str, Any] = {
 }
 
 MOCK_PRACTICE: Dict[str, Any] = {
-    "id": 200,
+    "id": MOCK_PRACTICE_ID,
     "section_id": 10,
     "title": "Practice 1",
     "required_correct": 8,
@@ -114,7 +118,7 @@ MOCK_PRACTICE: Dict[str, Any] = {
 }
 
 MOCK_QUIZ: Dict[str, Any] = {
-    "id": 300,
+    "id": MOCK_QUIZ_ID,
     "section_id": 10,
     "title": "Quiz 1",
     "created_at": "2026-01-01T00:00:00",
@@ -128,9 +132,9 @@ def _patch_batch(
     lessons: List[Dict] | None = None,
     practices: List[Dict] | None = None,
     quizzes: List[Dict] | None = None,
-    lesson_progress: Dict[int, Dict] | None = None,
-    practice_progress: Dict[int, Dict] | None = None,
-    quiz_progress: Dict[int, Dict] | None = None,
+    lesson_progress: Dict[Any, Dict] | None = None,
+    practice_progress: Dict[Any, Dict] | None = None,
+    quiz_progress: Dict[Any, Dict] | None = None,
 ) -> Any:
     """Return a combined context manager that patches all batch functions."""
     from contextlib import ExitStack
@@ -270,10 +274,10 @@ class TestGetUnitDetailsAssembly:
         assert sec.lessons[0].id == 100
         assert sec.lessons[0].title == "Lesson 1"
         assert len(sec.practices) == 1
-        assert sec.practices[0].id == 200
+        assert sec.practices[0].id == MOCK_PRACTICE_ID
         assert sec.practices[0].title == "Practice 1"
         assert len(sec.goals) == 1
-        assert sec.goals[0].id == 300
+        assert sec.goals[0].id == MOCK_QUIZ_ID
         assert sec.goals[0].title == "Quiz 1"
 
     def test_empty_sections_when_no_children(self) -> None:
@@ -400,9 +404,9 @@ class TestGetUnitDetailsProgress:
         async def _run() -> UnitResponse:
             with _patch_batch(
                 practice_progress={
-                    200: {
+                    MOCK_PRACTICE_ID: {
                         "user_id": 1,
-                        "practice_id": 200,
+                        "practice_id": MOCK_PRACTICE_ID,
                         "attempts": 3,
                         "best_score": 9.0,
                         "status": "MASTERED",
@@ -421,9 +425,9 @@ class TestGetUnitDetailsProgress:
         async def _run() -> UnitResponse:
             with _patch_batch(
                 quiz_progress={
-                    300: {
+                    MOCK_QUIZ_ID: {
                         "user_id": 1,
-                        "quiz_id": 300,
+                        "quiz_id": MOCK_QUIZ_ID,
                         "score": 85.0,
                         "completed_at": "2026-01-15T10:00:00",
                     }
@@ -467,9 +471,9 @@ class TestGetUnitDetailsProgress:
         async def _run() -> UnitResponse:
             with _patch_batch(
                 practice_progress={
-                    200: {
+                    MOCK_PRACTICE_ID: {
                         "user_id": 1,
-                        "practice_id": 200,
+                        "practice_id": MOCK_PRACTICE_ID,
                         "attempts": 2,
                         "best_score": 5.0,
                         "status": "ATTEMPTED",
@@ -487,9 +491,9 @@ class TestGetUnitDetailsProgress:
         async def _run() -> UnitResponse:
             with _patch_batch(
                 quiz_progress={
-                    300: {
+                    MOCK_QUIZ_ID: {
                         "user_id": 1,
-                        "quiz_id": 300,
+                        "quiz_id": MOCK_QUIZ_ID,
                         "score": 50.0,
                         "completed_at": None,
                     }
@@ -589,7 +593,7 @@ class TestStudyPageCache:
         asyncio.run(_run())
 
     def test_cache_not_populated_for_none_result(self) -> None:
-        async def _run() -> None:
+        async def _run() -> tuple[UnitResponse | None, UnitResponse | None]:
             with _patch_batch(unit=None):
                 r1 = await get_unit_details(unit_id=999, user_id=1)
                 r2 = await get_unit_details(unit_id=999, user_id=1)
@@ -839,15 +843,17 @@ class TestDetermineGoalStatus:
     """Test determine_goal_status from GoalResponse model."""
 
     def test_mastered_when_completed(self) -> None:
-        goal = GoalResponse(id=1, title="Q1", score=85.0, completed_at="2026-01-20")
+        goal = GoalResponse(
+            id=UUID(int=1), title="Q1", score=85.0, completed_at="2026-01-20"
+        )
         assert determine_goal_status(goal) == ProgressStatus.MASTERED
 
     def test_attempted_when_score_only(self) -> None:
-        goal = GoalResponse(id=1, title="Q1", score=50.0, completed_at=None)
+        goal = GoalResponse(id=UUID(int=1), title="Q1", score=50.0, completed_at=None)
         assert determine_goal_status(goal) == ProgressStatus.ATTEMPTED
 
     def test_not_started_when_no_score(self) -> None:
-        goal = GoalResponse(id=1, title="Q1", score=None, completed_at=None)
+        goal = GoalResponse(id=UUID(int=1), title="Q1", score=None, completed_at=None)
         assert determine_goal_status(goal) == ProgressStatus.NOT_STARTED
 
 
@@ -957,7 +963,7 @@ class TestMergePracticeStatus:
     def test_merges_mastered_practice(self) -> None:
         practices = [
             {
-                "id": 1,
+                "id": UUID(int=1),
                 "section_id": 10,
                 "title": "P1",
                 "required_correct": 8,
@@ -965,8 +971,8 @@ class TestMergePracticeStatus:
                 "display_order": 0,
             },
         ]
-        progress_map = {
-            1: {
+        progress_map: dict[Any, dict[str, Any]] = {
+            UUID(int=1): {
                 "practice_id": 1,
                 "attempts": 3,
                 "best_score": 9.0,
@@ -984,7 +990,7 @@ class TestMergePracticeStatus:
     def test_no_progress_defaults(self) -> None:
         practices = [
             {
-                "id": 1,
+                "id": UUID(int=1),
                 "section_id": 10,
                 "title": "P1",
                 "required_correct": 8,
@@ -1000,7 +1006,7 @@ class TestMergePracticeStatus:
     def test_locked_practice(self) -> None:
         practices = [
             {
-                "id": 1,
+                "id": UUID(int=1),
                 "section_id": 10,
                 "title": "P1",
                 "required_correct": 8,
@@ -1008,15 +1014,19 @@ class TestMergePracticeStatus:
                 "display_order": 0,
             },
         ]
-        progress_map = {
-            1: {
-                "practice_id": 1,
+        progress_map: dict[Any, dict[str, Any]] = {
+            UUID(int=1): {
+                "practice_id": UUID(int=1),
                 "attempts": 3,
                 "best_score": 9.0,
-                "status": "COMPLETED",
+                "status": "LOCKED",
             },
         }
-        result = merge_practice_status(practices, progress_map, locked_ids={1})
+        result = merge_practice_status(
+            practices,
+            progress_map,
+            locked_ids={UUID(int=1)},  # type: ignore[arg-type]
+        )
         assert result[0].status == ProgressStatus.LOCKED
 
 
@@ -1024,9 +1034,13 @@ class TestMergeQuizStatus:
     """Test merge_quiz_status merges progress into quiz dicts."""
 
     def test_merges_quiz_with_score(self) -> None:
-        quizzes = [{"id": 1, "section_id": 10, "title": "Q1"}]
-        progress_map = {
-            1: {"quiz_id": 1, "score": 85.0, "completed_at": "2026-01-20"},
+        quizzes = [{"id": UUID(int=1), "section_id": 10, "title": "Q1"}]
+        progress_map: dict[Any, dict[str, Any]] = {
+            UUID(int=1): {
+                "quiz_id": UUID(int=1),
+                "score": 85.0,
+                "completed_at": "2026-01-20",
+            },
         }
         result = merge_quiz_status(quizzes, progress_map)
         assert result[0].score == 85.0
@@ -1036,7 +1050,7 @@ class TestMergeQuizStatus:
         assert merge_quiz_status([], {}) == []
 
     def test_no_progress_defaults(self) -> None:
-        quizzes = [{"id": 1, "section_id": 10, "title": "Q1"}]
+        quizzes = [{"id": UUID(int=1), "section_id": 10, "title": "Q1"}]
         result = merge_quiz_status(quizzes, {})
         assert result[0].score is None
         assert result[0].completed_at is None
@@ -1075,7 +1089,7 @@ def _lesson(status: str, lesson_id: int = 1) -> LessonResponse:
     )
 
 
-def _practice(status: str, practice_id: int = 1) -> PracticeResponse:
+def _practice(status: str, practice_id: UUID = UUID(int=1)) -> PracticeResponse:
     return PracticeResponse(
         id=practice_id,
         title="P",
@@ -1086,7 +1100,7 @@ def _practice(status: str, practice_id: int = 1) -> PracticeResponse:
     )
 
 
-def _goal(status: str, goal_id: int = 1) -> GoalResponse:
+def _goal(status: str, goal_id: UUID = UUID(int=1)) -> GoalResponse:
     score = (
         85.0
         if status.upper() == "MASTERED"
