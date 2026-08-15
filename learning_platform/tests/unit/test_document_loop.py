@@ -180,6 +180,35 @@ class StubEnvelopeParser:
         return 0.9
 
 
+URL_PRIMARY = "https://example.com/book/"
+URL_SECONDARY = "https://example.com/book/part2.html"
+
+
+class StubUrlEnvelopeParser:
+    """Parser returning an envelope with two URL-sourced documents.
+
+    Mirrors the playwright parser's deterministic document ids: each
+    document's ``id`` is derived from its own source via ``stable_doc_id``.
+    """
+
+    def __init__(self) -> None:
+        from learning_platform.service import stable_doc_id
+
+        self.documents = [
+            _make_document(source=URL_PRIMARY, doc_id=UUID(stable_doc_id(URL_PRIMARY)[:32])),
+            _make_document(source=URL_SECONDARY, doc_id=UUID(stable_doc_id(URL_SECONDARY)[:32])),
+        ]
+
+    def parse(self, source: str) -> DocumentEnvelope:
+        return DocumentEnvelope(documents=self.documents)
+
+    def supports(self, source: str) -> bool:
+        return True
+
+    def confidence(self, source: str) -> float:
+        return 0.9
+
+
 class StubBareParser:
     """Parser that still returns a bare document (envelope coercion path)."""
 
@@ -206,7 +235,7 @@ class FailingNormalizer:
 # ── Helpers ─────────────────────────────────────────────────────────────────
 
 
-def _make_document(source: str) -> CanonicalDocument:
+def _make_document(source: str, doc_id: UUID | None = None) -> CanonicalDocument:
     node = DocumentNode(
         content=Heading(
             level=HeadingLevel.SECTION,
@@ -219,6 +248,7 @@ def _make_document(source: str) -> CanonicalDocument:
         page=1,
     )
     return CanonicalDocument(
+        id=doc_id or uuid4(),
         source=source,
         title=source,
         metadata=DocumentMetadata(title=source),
@@ -591,6 +621,79 @@ class TestServiceMultiDocumentPersistence:
 
         await svc.process("primary.pdf", session=session, orchestrator=orch)
         await svc.process("primary.pdf", session=session, orchestrator=orch)
+
+        doc_count = await session.scalar(select(func.count()).select_from(CanonicalDocumentRow))
+        unit_count = await session.scalar(select(func.count()).select_from(LearningUnitRow))
+
+        assert doc_count == 2
+        assert unit_count == 2
+
+    async def test_process_persists_every_sub_document_for_url_source(self, session: Any) -> None:
+        from sqlalchemy import select
+
+        from learning_platform.infrastructure.persistence.models.annotation import (
+            AnnotationRow,
+        )
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+        from learning_platform.infrastructure.persistence.models.learning_unit import (
+            LearningUnitRow,
+        )
+        from learning_platform.service import LearningPlatformService, stable_doc_id
+
+        orch = _make_orchestrator(StubUrlEnvelopeParser())
+
+        result = await LearningPlatformService().process(
+            URL_PRIMARY,
+            session=session,
+            orchestrator=orch,
+            owner_sub="user-1",
+        )
+
+        assert len(result.documents) == 2
+
+        rows = (await session.execute(select(CanonicalDocumentRow))).scalars().all()
+        assert {r.source for r in rows} == {URL_PRIMARY, URL_SECONDARY}
+
+        primary_id = UUID(stable_doc_id(URL_PRIMARY)[:32])
+        secondary_id = UUID(stable_doc_id(URL_SECONDARY)[:32])
+        assert {r.id for r in rows} == {primary_id, secondary_id}
+
+        for out in result.documents:
+            assert out.document.id == UUID(stable_doc_id(out.document.source)[:32])
+
+        by_id = {r.id: r for r in rows}
+        assert by_id[primary_id].source == URL_PRIMARY
+        assert by_id[primary_id].owner_sub == "user-1"
+
+        annotation_doc_ids = set(
+            (await session.execute(select(AnnotationRow.document_id).distinct())).scalars().all()
+        )
+        unit_doc_ids = set(
+            (await session.execute(select(LearningUnitRow.document_id).distinct())).scalars().all()
+        )
+        assert annotation_doc_ids == {primary_id, secondary_id}
+        assert unit_doc_ids == {primary_id, secondary_id}
+
+    async def test_reprocess_updates_artifacts_for_all_documents_url_source(
+        self, session: Any
+    ) -> None:
+        from sqlalchemy import func, select
+
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+        from learning_platform.infrastructure.persistence.models.learning_unit import (
+            LearningUnitRow,
+        )
+        from learning_platform.service import LearningPlatformService
+
+        orch = _make_orchestrator(StubUrlEnvelopeParser())
+        svc = LearningPlatformService()
+
+        await svc.process(URL_PRIMARY, session=session, orchestrator=orch)
+        await svc.process(URL_PRIMARY, session=session, orchestrator=orch)
 
         doc_count = await session.scalar(select(func.count()).select_from(CanonicalDocumentRow))
         unit_count = await session.scalar(select(func.count()).select_from(LearningUnitRow))

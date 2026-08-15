@@ -294,17 +294,16 @@ class LearningPlatformService:
                     )
                 ]
 
-            # For URL sources the parser's temp HTML path must be replaced
-            # with the original URL so lp_documents.source == lp_document_process.abs_path
-            if is_url_source(file_path):
-                for out in outputs:
-                    out.document.source = file_path
-                # Also keep the aggregate document consistent
-                if result.document is not None:
-                    try:
-                        result.document.source = file_path
-                    except Exception:
-                        pass
+            # For URL sources, align only the primary document's source with
+            # the requested URL so lp_documents.source == lp_document_process.abs_path
+            # (used by find_latest_by_document_id and reporting scopes). Secondary
+            # documents keep their OWN sources so each derives a distinct stable
+            # doc_id (matching their parser-set document.id) and gets persisted.
+            if is_url_source(file_path) and result.document is not None:
+                try:
+                    result.document.source = file_path
+                except Exception:
+                    pass
 
             seen_ids: set[UUID] = set()
             for output in outputs:

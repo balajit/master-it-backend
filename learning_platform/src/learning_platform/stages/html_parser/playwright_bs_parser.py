@@ -84,6 +84,13 @@ _DOCLING_CONVERTER = DocumentConverter(
 
 
 # --- Helpers ---
+def _source_doc_id(source: str) -> uuid.UUID:
+    """Return a deterministic document ID derived from the source URL."""
+    from learning_platform.service import stable_doc_id  # noqa: TID251
+
+    return uuid.UUID(stable_doc_id(source)[:32])
+
+
 def create_toc_node(entries: list[TableOfContentsEntry], parent_id: uuid.UUID | None = None) -> DocumentNode:
     """Helper to build a canonical TableOfContents node."""
     return DocumentNode(
@@ -721,7 +728,7 @@ async def scrape_url_to_canonical_document(
                     nodes.insert(1, single_toc)
 
                 doc = CanonicalDocument(
-                    id=uuid.uuid4(),
+                    id=_source_doc_id(url),
                     source=url,
                     title=site_title,
                     metadata=DocumentMetadata(title=site_title, file_type="web_scrape"),
@@ -815,7 +822,7 @@ async def scrape_url_to_canonical_document(
                     # Optionally split here or tag metadata for downstream processing
 
                 doc = CanonicalDocument(
-                    id=uuid.uuid4(),
+                    id=_source_doc_id(book_source_url),
                     source=book_source_url,
                     title=spec.title,
                     metadata=DocumentMetadata(

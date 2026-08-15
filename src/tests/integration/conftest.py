@@ -1,8 +1,10 @@
 """Integration test configuration and shared fixtures.
 
-These tests require a running PostgreSQL instance. Set the environment variable:
-
-    TEST_DATABASE_URL=postgresql+asyncpg://user:pass@localhost:5433/test_db
+These tests connect exclusively to the dedicated integration database
+``learning_platform_integration``.  The suite NEVER drops, truncates, or
+rebuilds any database or schema — ``alembic upgrade head`` only applies the
+pending additive migrations.  A ``TEST_DATABASE_URL`` override is accepted only
+when it points at the integration database; any other database is refused.
 
 If the database is unreachable, all tests in this package are automatically
 skipped via the `db_engine` fixture.
@@ -10,7 +12,7 @@ skipped via the `db_engine` fixture.
 Run integration tests only:
     uv run pytest src/tests/integration/ -v
 
-Run with a custom DB URL:
+Run with a custom DB URL (must still name the integration database):
     TEST_DATABASE_URL=... uv run pytest src/tests/integration/ -v
 """
 
@@ -21,15 +23,20 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, AsyncGenerator, Generator
+from typing import TYPE_CHECKING
+from urllib.parse import urlparse, urlunparse
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncGenerator, Generator
+    from typing import Any
 
 # Ensure src/ is importable when running pytest from the project root.
 _src_dir: str = str(Path(__file__).resolve().parent.parent.parent)
@@ -43,25 +50,47 @@ ROOT: Path = Path(__file__).resolve().parent.parent.parent.parent
 # Constants
 # ---------------------------------------------------------------------------
 
-# Integration tests own a dedicated database.  They drop and rebuild its
-# schema on every run, so it must never be pointed at a shared database such
-# as ``learning_platform_testing`` (that would destroy dev/testing data).
+# The integration suite is hard-bound to this one database and no other.  It is
+# the only database these tests may ever connect to.  The schema is never
+# dropped, truncated, or rebuilt — only ``alembic upgrade head`` (purely
+# additive) runs against it.  A ``TEST_DATABASE_URL`` override is honoured only
+# when it names the integration database; pointing it anywhere else is refused.
+_INTEGRATION_DB_NAME: str = "learning_platform_integration"
+
 _DEFAULT_TEST_DB_URL: str = (
     "postgresql+asyncpg://postgres_user:secure_password_here"
-    "@localhost:5433/learning_platform_integration"
+    f"@localhost:5434/{_INTEGRATION_DB_NAME}"
 )
 
-TEST_DATABASE_URL: str = os.environ.get("TEST_DATABASE_URL", _DEFAULT_TEST_DB_URL)
+
+def _resolve_test_database_url() -> str:
+    """Return the validated database URL used by the integration suite.
+
+    Refuses any URL whose database name is not the dedicated integration
+    database, so these tests can never be aimed at (or destroy) a shared, dev,
+    or staging database.
+    """
+    url: str = os.environ.get("TEST_DATABASE_URL", _DEFAULT_TEST_DB_URL)
+    db_name: str = urlparse(url).path.lstrip("/")
+    if db_name != _INTEGRATION_DB_NAME:
+        raise RuntimeError(
+            "Integration tests may only connect to the dedicated "
+            f"'{_INTEGRATION_DB_NAME}' database, but TEST_DATABASE_URL points "
+            f"at '{db_name}'. Refusing to proceed."
+        )
+    return url
+
+
+TEST_DATABASE_URL: str = _resolve_test_database_url()
 
 
 async def _ensure_database_exists(database_url: str) -> None:
     """Create the test database if it does not exist yet.
 
     Mirrors ``alembic/env.py:_ensure_database_exists`` so a fresh checkout can
-    run integration tests without a manual database setup step.
+    run integration tests without a manual database setup step.  Only ever
+    creates the integration database; it never drops or truncates anything.
     """
-    from urllib.parse import urlparse, urlunparse
-
     import asyncpg
 
     parsed = urlparse(database_url.replace("postgresql+asyncpg://", "postgresql://"))
@@ -103,11 +132,12 @@ def _run_alembic_upgrade() -> subprocess.CompletedProcess[str]:
 
 @pytest_asyncio.fixture(scope="session", loop_scope="session")
 async def db_engine() -> AsyncGenerator[AsyncEngine, None]:
-    """Create an async engine connected to the test Postgres DB.
+    """Create an async engine connected to the integration Postgres DB.
 
-    Skips the entire session if the database is unreachable.
-    The schema is rebuilt from migrations (alembic upgrade head) before the
-    session starts and dropped after.
+    Skips the entire session if the database is unreachable.  The schema is
+    brought up to date with ``alembic upgrade head`` (additive only) before the
+    session starts; nothing is dropped, truncated, or rebuilt, and no schema
+    cleanup runs at teardown.
     """
     engine: AsyncEngine = create_async_engine(
         TEST_DATABASE_URL, echo=False, poolclass=NullPool
@@ -115,9 +145,6 @@ async def db_engine() -> AsyncGenerator[AsyncEngine, None]:
 
     try:
         await _ensure_database_exists(TEST_DATABASE_URL)
-        async with engine.begin() as conn:
-            await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
-            await conn.execute(text("CREATE SCHEMA public"))
         proc: subprocess.CompletedProcess[str] = await asyncio.to_thread(
             _run_alembic_upgrade
         )
@@ -141,10 +168,6 @@ async def db_engine() -> AsyncGenerator[AsyncEngine, None]:
 
     yield engine
 
-    async with engine.begin() as conn:
-        await conn.execute(text("DROP SCHEMA IF EXISTS public CASCADE"))
-        await conn.execute(text("CREATE SCHEMA public"))
-
     await engine.dispose()
 
 
@@ -162,10 +185,9 @@ async def db_session(db_engine: AsyncEngine) -> AsyncGenerator[AsyncSession, Non
     async_session_factory = sessionmaker(
         db_engine, class_=AsyncSession, expire_on_commit=False
     )
-    async with async_session_factory() as session:
-        async with session.begin():
-            yield session
-            await session.rollback()
+    async with async_session_factory() as session, session.begin():
+        yield session
+        await session.rollback()
 
 
 # ---------------------------------------------------------------------------

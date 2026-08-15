@@ -25,6 +25,19 @@ services:
       - pgdata_test:/var/lib/postgresql/data  # Unique volume
     restart: unless-stopped
 
+  postgres_intg:  # Unique YAML key
+    image: postgres:16-alpine
+    container_name: learning_platform_db_integration
+    environment:
+      POSTGRES_USER: postgres_user
+      POSTGRES_PASSWORD: secure_password_here
+      POSTGRES_DB: learning_platform
+    ports:
+      - "5434:5432"  # Maps local 5433 to this container (No conflict!)
+    volumes:
+      - pgdata_intg:/var/lib/postgresql/data  # Unique volume
+    restart: unless-stopped
+
   minio:
     image: minio/minio:latest
     container_name: learning_platform_minio
@@ -85,5 +98,6 @@ services:
 volumes:
   pgdata_prod:
   pgdata_test:
+  pgdata_intg:
   minio_data:
   openbao_data:

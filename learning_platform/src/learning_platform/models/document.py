@@ -806,6 +806,7 @@ class CanonicalDocument(BaseModel):
         UUID-based lookup for all nodes. Rebuilt by ``rebuild_index()``.
     """
 
+    id: UUID = Field(default_factory=uuid4)
     source: str = ""
     title: str = ""
     metadata: DocumentMetadata = Field(default_factory=DocumentMetadata)
