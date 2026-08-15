@@ -25,9 +25,10 @@ class Settings(BaseSettings):
 
     # --- Application ---
     app_name: str = "learning-platform"
-    environment: str = "production"
+    environment: str = "integration"
     db_env: str = Field(default="", validation_alias="DB_ENV")
     debug: bool = False
+    log_dir: str = "config"
 
     # --- Database ---
     database_url: str = ""

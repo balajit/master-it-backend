@@ -1,6 +1,7 @@
 """ORM models for the canonical book structure.
 
 Tables (all singular names):
+    lp_books                 - one row per CanonicalBook (book metadata)
     lp_book_shelf            - one row per course_id
     lp_book_shelf_documents  - many-to-many link between shelf and documents
     lp_book_chapter          — one row per chapter in a document
@@ -18,6 +19,27 @@ from sqlalchemy import DateTime, ForeignKey, Integer, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
+
+
+class BookRow(Base):
+    """Top-level book record for a CanonicalBook."""
+
+    __tablename__ = "lp_books"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    document_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_documents.id", ondelete="CASCADE"), unique=True, index=True
+    )
+    title: Mapped[str] = mapped_column(String(512), default="")
+    metadata_json: Mapped[dict[str, object] | None] = mapped_column(
+        JsonType, name="metadata", nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), onupdate=func.now(), nullable=True
+    )
 
 
 class BookChapterRow(Base):

@@ -295,12 +295,17 @@ class LearningPlatformService:
                 ]
 
             # For URL sources the parser's temp HTML path must be replaced
-            # with the original URL so lp_documents.source == lp_document_process.abs_path
+            # with the original URL so lp_documents.source == lp_document_process.abs_path.
+            # Only the primary document's source is forced to the original URL;
+            # secondary documents (walk_child_pages partitions) keep their own
+            # child URLs so they remain distinct and don't get deduped.
             if is_url_source(file_path):
                 for out in outputs:
-                    out.document.source = file_path
-                # Also keep the aggregate document consistent
-                if result.document is not None:
+                    if out.document is result.document:
+                        out.document.source = file_path
+                    elif not is_url_source(out.document.source):
+                        out.document.source = file_path
+                if result.document is not None and not is_url_source(result.document.source):
                     try:
                         result.document.source = file_path
                     except Exception:
@@ -345,27 +350,31 @@ class LearningPlatformService:
             pipeline_cache.set(str(doc_id_uuid), result)
             _LOG.info("Pipeline result cached for doc_id=%s (file=%s)", doc_id_uuid, file_path)
 
-            # ── Pipeline 2: Book Assembly entry ──────────────────────────
+            # ── Pipeline 2: Book Assembly entries for all generated documents ──
             from learning_platform.infrastructure.persistence.repositories.book_process import (
                 BookProcessRepository,
             )
 
             try:
                 book_proc_repo = BookProcessRepository(session)
-                existing = await book_proc_repo.find_by_document_id(str(doc_id_uuid))
-                if existing is not None:
-                    await book_proc_repo.reset_entry(
-                        existing, document_process_id=document_process_id
-                    )
-                else:
-                    await book_proc_repo.create_entry(
-                        str(doc_id_uuid), document_process_id=document_process_id
-                    )
+                # Enqueue a book job for every persisted document (primary + partitions)
+                for book_doc_id in list(seen_ids):
+                    # Only the primary document is linked to the originating document_process
+                    proc_id_for_book = document_process_id if book_doc_id == doc_id_uuid else None
+                    existing = await book_proc_repo.find_by_document_id(str(book_doc_id))
+                    if existing is not None:
+                        await book_proc_repo.reset_entry(
+                            existing, document_process_id=proc_id_for_book
+                        )
+                    else:
+                        await book_proc_repo.create_entry(
+                            str(book_doc_id), document_process_id=proc_id_for_book
+                        )
                 await session.commit()
             except Exception as exc:
                 _LOG.warning(
-                    "Failed to enqueue book assembly entry for doc_id=%s: %s",
-                    doc_id_uuid,
+                    "Failed to enqueue book assembly entries for doc_ids=%s: %s",
+                    list(seen_ids),
                     exc,
                 )
         else:

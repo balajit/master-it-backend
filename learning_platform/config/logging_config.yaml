@@ -1,0 +1,45 @@
+version: 1
+disable_existing_loggers: false
+
+formatters:
+  standard:
+    format: "%(asctime)s [%(levelname)s] %(name)s:%(funcName)s:%(lineno)d: %(message)s"
+
+handlers:
+  console:
+    class: logging.StreamHandler
+    formatter: standard
+    stream: ext://sys.stdout
+
+  file:
+    class: logging.handlers.RotatingFileHandler
+    #class: learning_platform.core.logging_setup.CustomSuffixRotatingFileHandler
+    formatter: standard
+    filename: "placeholder.log"  # We will dynamically prepend LOG_DIR in Python
+    maxBytes: 10485760   # 10 MB
+    backupCount: 5
+    encoding: utf-8
+
+# Root logger default configuration
+root:
+  level: INFO
+  handlers: [console, file]
+
+# Package-specific granular log levels (Log4j style)
+loggers:
+  # Everything under learning_platform.stages runs in DEBUG
+  learning_platform.stages:
+    level: DEBUG
+    handlers: [console]
+    propagate: false  # Prevents duplicate output to root handler
+
+  # External noise reduction: third-party libraries kept at WARNING
+  docling:
+    level: INFO
+    handlers: [console]
+    propagate: false
+
+  uvicorn:
+    level: INFO
+    handlers: [console]
+    propagate: false
