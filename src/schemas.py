@@ -1288,3 +1288,4 @@ class URLIngestRequest(BaseModel):
 
     url: str
     filename: Optional[str] = None
+    walk_child_pages: bool = True
