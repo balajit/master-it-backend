@@ -52,6 +52,8 @@ _BASE_TABLE_ORDER: tuple[str, ...] = (
     "sections",
     "lessons",
     "course_enrollments",
+    "lp_courses,"
+    "lp_books",
     "lp_documents",
     "lp_document_process",
     "lp_book_process",

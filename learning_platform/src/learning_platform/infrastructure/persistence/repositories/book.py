@@ -52,29 +52,24 @@ class BookRepository:
     async def save_book(self, book: CanonicalBook) -> None:
         """Persist a full CanonicalBook, replacing any existing book for
         the same document_id."""
-        # Upsert lp_books row
+        # Upsert lp_books row. The book row must be flushed before any
+        # lp_book_chapter rows referencing lp_books.id are inserted since
+        # book_id is a real FK to lp_books.
         existing_book = await self._find_book_row(book.document_id)
-        if existing_book is not None:
+        if existing_book is not None and existing_book.id == book.id:
             existing_book.title = book.title
             existing_book.metadata_json = book.metadata or None
-            # Keep original id if book id changed? Use the new book's id
-            # If ids differ, update to new id (primary key change requires delete+insert)
-            if existing_book.id != book.id:
+            existing_book.book_shelf_id = book.book_shelf_id
+            await self._session.flush()
+        else:
+            if existing_book is not None:
+                # Id changed — PK replacement requires delete + insert.
                 await self._session.delete(existing_book)
                 await self._session.flush()
-                book_row = BookRow(
-                    id=book.id,
-                    document_id=book.document_id,
-                    title=book.title,
-                    metadata_json=book.metadata or None,
-                )
-                self._session.add(book_row)
-            else:
-                await self._session.flush()
-        else:
             book_row = BookRow(
                 id=book.id,
                 document_id=book.document_id,
+                book_shelf_id=book.book_shelf_id,
                 title=book.title,
                 metadata_json=book.metadata or None,
             )
@@ -91,6 +86,7 @@ class BookRepository:
             chapter_row = BookChapterRow(
                 id=chapter.id,
                 document_id=book.document_id,
+                book_id=book.id,
                 unit_id=chapter.unit_id,
                 title=chapter.title,
                 order=chapter.order,
@@ -199,6 +195,7 @@ class BookRepository:
             return CanonicalBook(
                 id=book_row.id,
                 document_id=document_id,
+                book_shelf_id=book_row.book_shelf_id,
                 title=book_row.title,
                 chapters=chapters,
                 metadata=book_row.metadata_json or {},

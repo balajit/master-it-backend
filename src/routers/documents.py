@@ -660,6 +660,75 @@ def register_document(uploaded_file: str) -> None:
             portalocker.unlock(file)
 
 
+async def _link_document_to_book_shelf(
+    course_id: int,
+    document_id: str,
+    storage_path: str,
+) -> None:
+    """Best-effort: link an uploaded document to its course's book shelf.
+
+    The shelf is identified by ``course_id`` (via ``lp_book_shelf.course_id``).
+    A minimal ``lp_documents`` placeholder row is created so the
+    ``lp_book_shelf_documents.document_id`` FK holds until the pipeline
+    upserts the full document during processing.
+    """
+    try:
+        from database.repositories.courses import course_id_to_uuid
+        from learning_platform.api.deps import get_session_factory
+        from learning_platform.infrastructure.persistence.models.book import (
+            BookShelfDocumentRow,
+            BookShelfRow,
+        )
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+        from sqlalchemy import select
+
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            shelf = (
+                (
+                    await session.execute(
+                        select(BookShelfRow).where(
+                            BookShelfRow.course_id == course_id_to_uuid(course_id)
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if shelf is None:
+                logger.warning(
+                    "No book shelf found for course %d; skipping shelf link for doc %s",
+                    course_id,
+                    document_id,
+                )
+                return
+
+            doc_uuid = UUID(document_id)
+            existing_doc = await session.get(CanonicalDocumentRow, doc_uuid)
+            if existing_doc is None:
+                session.add(
+                    CanonicalDocumentRow(
+                        id=doc_uuid,
+                        source=storage_path,
+                        source_type=None,
+                        title="",
+                        metadata_json={},
+                        nodes_json=[],
+                    )
+                )
+            session.add(BookShelfDocumentRow(shelf_id=shelf.id, document_id=doc_uuid))
+            await session.commit()
+    except Exception as exc:
+        logger.warning(
+            "LP book-shelf document link failed for course %d (doc=%s): %s",
+            course_id,
+            document_id,
+            exc,
+        )
+
+
 async def _save_uploaded_document(
     *,
     course_id: int,
@@ -703,6 +772,11 @@ async def _save_uploaded_document(
     await attach_document_to_course(course_id, doc_id)
 
     register_document(f"{course_id}/{file_name}")
+    await _link_document_to_book_shelf(
+        course_id=course_id,
+        document_id=doc_id,
+        storage_path=storage_path,
+    )
 
     logger.info(
         "Document '%s' uploaded to course %d by user %s",
@@ -1330,6 +1404,11 @@ async def confirm_url_pdf(
     )
     await attach_document_to_course(course_id, doc_id)
     register_document(f"{course_id}/{final_filename}")
+    await _link_document_to_book_shelf(
+        course_id=course_id,
+        document_id=doc_id,
+        storage_path=storage_path,
+    )
 
     logger.info(
         "URL PDF confirmed and registered: course_id=%d doc_id=%s filename=%s url=%s",
@@ -1407,6 +1486,11 @@ async def ingest_url_as_document(
         source_type="url",
     )
     await attach_document_to_course(course_id, doc_id)
+    await _link_document_to_book_shelf(
+        course_id=course_id,
+        document_id=doc_id,
+        storage_path=storage_path,
+    )
 
     # Enqueue for LP processing (source == abs_path == URL)
     try:

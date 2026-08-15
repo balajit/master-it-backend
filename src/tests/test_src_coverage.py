@@ -92,9 +92,7 @@ class TestAppStartup:
 
     @pytest.mark.asyncio
     async def test_health_returns_200(self, app) -> None:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.get("/health")
         assert resp.status_code == 200
         assert resp.json() == {"status": "ok"}
@@ -102,9 +100,7 @@ class TestAppStartup:
     @pytest.mark.asyncio
     async def test_lp_mounted_at_lp_health(self, app) -> None:
         """LP sub-app is accessible at /lp/health."""
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.get("/lp/health")
         assert resp.status_code == 200
         assert resp.json() == {"status": "ok"}
@@ -112,9 +108,7 @@ class TestAppStartup:
     @pytest.mark.asyncio
     async def test_unauthenticated_document_upload_returns_403(self, app) -> None:
         """Without auth header, upload returns 403."""
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/courses/1/documents",
                 files={"file": ("f.pdf", b"x", "application/pdf")},
@@ -123,9 +117,7 @@ class TestAppStartup:
 
     @pytest.mark.asyncio
     async def test_unauthenticated_triage_run_returns_403(self, app) -> None:
-        async with AsyncClient(
-            transport=ASGITransport(app=app), base_url="http://test"
-        ) as client:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
             resp = await client.post(
                 "/api/v1/triage/diagnoses",
                 json={"document_id": "doc-1"},
@@ -141,9 +133,7 @@ class TestDocumentUpload:
 
     @pytest.mark.asyncio
     async def test_upload_course_not_found_returns_404(self, authed_app) -> None:
-        with patch(
-            "routers.documents.get_course", new_callable=AsyncMock, return_value=None
-        ):
+        with patch("routers.documents.get_course", new_callable=AsyncMock, return_value=None):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
             ) as client:
@@ -175,10 +165,9 @@ class TestDocumentUpload:
                     "created_at": "2026-01-01T00:00:00",
                 },
             ),
-            patch(
-                "routers.documents.attach_document_to_course", new_callable=AsyncMock
-            ),
+            patch("routers.documents.attach_document_to_course", new_callable=AsyncMock),
             patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+            patch("routers.documents._link_document_to_book_shelf", new=AsyncMock()),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
@@ -209,9 +198,7 @@ class TestDocumentUpload:
         assert resp.status_code == 413
 
     @pytest.mark.asyncio
-    async def test_upload_sample_saves_single_page_pdf(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_upload_sample_saves_single_page_pdf(self, authed_app, tmp_path: Path) -> None:
         pdf_path = tmp_path / "source.pdf"
         pdf = FPDF()
         pdf.add_page()
@@ -246,10 +233,9 @@ class TestDocumentUpload:
                 "routers.documents.create_document",
                 new=AsyncMock(side_effect=_create_document_stub),
             ),
-            patch(
-                "routers.documents.attach_document_to_course", new_callable=AsyncMock
-            ),
+            patch("routers.documents.attach_document_to_course", new_callable=AsyncMock),
             patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+            patch("routers.documents._link_document_to_book_shelf", new=AsyncMock()),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
@@ -321,9 +307,7 @@ class TestDocumentUpload:
             ) as client:
                 resp = await client.post(
                     "/api/courses/1/documents/upload_sample",
-                    files={
-                        "file": ("single.pdf", pdf_path.read_bytes(), "application/pdf")
-                    },
+                    files={"file": ("single.pdf", pdf_path.read_bytes(), "application/pdf")},
                     data={"sample_start_page": "3"},
                 )
 
@@ -331,9 +315,7 @@ class TestDocumentUpload:
         assert "out of range" in resp.json()["detail"]
 
     @pytest.mark.asyncio
-    async def test_upload_sample_requires_sample_page(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_upload_sample_requires_sample_page(self, authed_app, tmp_path: Path) -> None:
         pdf_path = tmp_path / "source.pdf"
         pdf = FPDF()
         pdf.add_page()
@@ -354,9 +336,7 @@ class TestDocumentUpload:
             ) as client:
                 resp = await client.post(
                     "/api/courses/1/documents/upload_sample",
-                    files={
-                        "file": ("source.pdf", pdf_path.read_bytes(), "application/pdf")
-                    },
+                    files={"file": ("source.pdf", pdf_path.read_bytes(), "application/pdf")},
                 )
 
         assert resp.status_code == 422
@@ -398,10 +378,9 @@ class TestDocumentUpload:
                 "routers.documents.create_document",
                 new=AsyncMock(side_effect=_create_document_stub),
             ),
-            patch(
-                "routers.documents.attach_document_to_course", new_callable=AsyncMock
-            ),
+            patch("routers.documents.attach_document_to_course", new_callable=AsyncMock),
             patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+            patch("routers.documents._link_document_to_book_shelf", new=AsyncMock()),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
@@ -425,9 +404,7 @@ class TestDocumentUpload:
             sliced.close()
 
     @pytest.mark.asyncio
-    async def test_upload_sample_rejects_reversed_range(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_upload_sample_rejects_reversed_range(self, authed_app, tmp_path: Path) -> None:
         pdf_path = tmp_path / "range.pdf"
         pdf = FPDF()
         pdf.add_page()
@@ -448,9 +425,7 @@ class TestDocumentUpload:
             ) as client:
                 resp = await client.post(
                     "/api/courses/1/documents/upload_sample",
-                    files={
-                        "file": ("range.pdf", pdf_path.read_bytes(), "application/pdf")
-                    },
+                    files={"file": ("range.pdf", pdf_path.read_bytes(), "application/pdf")},
                     data={"sample_start_page": "3", "sample_end_page": "2"},
                 )
 
@@ -486,10 +461,9 @@ class TestDocumentUpload:
                 "routers.documents.create_document",
                 new=AsyncMock(side_effect=_create_document_stub),
             ),
-            patch(
-                "routers.documents.attach_document_to_course", new_callable=AsyncMock
-            ),
+            patch("routers.documents.attach_document_to_course", new_callable=AsyncMock),
             patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+            patch("routers.documents._link_document_to_book_shelf", new=AsyncMock()),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
@@ -593,10 +567,9 @@ class TestDocumentUpload:
                 "routers.documents.create_document",
                 new=AsyncMock(side_effect=_create_document_stub),
             ),
-            patch(
-                "routers.documents.attach_document_to_course", new_callable=AsyncMock
-            ),
+            patch("routers.documents.attach_document_to_course", new_callable=AsyncMock),
             patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
+            patch("routers.documents._link_document_to_book_shelf", new=AsyncMock()),
         ):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
@@ -651,9 +624,7 @@ class TestDocumentUpload:
                 return_value={"id": 1, "title": "Math"},
             ),
             patch("routers.documents.get_pending_pdf_store", return_value=store),
-            patch(
-                "routers.documents.get_document", new=AsyncMock(return_value=existing)
-            ),
+            patch("routers.documents.get_document", new=AsyncMock(return_value=existing)),
             patch("routers.documents.create_document", new=create_doc),
             patch("routers.documents.attach_document_to_course", new=attach_doc),
             patch("routers.documents.UPLOAD_PATH", str(tmp_path)),
@@ -674,14 +645,193 @@ class TestDocumentUpload:
         assert not (tmp_path / "1" / "example_com.pdf").exists()
 
 
+class TestLinkDocumentToBookShelf:
+    """_link_document_to_book_shelf links an uploaded doc to its course shelf."""
+
+    async def _run_link(self, course_id, doc_id, storage_path, factory) -> None:
+        from routers import documents as documents_router
+
+        with patch(
+            "learning_platform.api.deps.get_session_factory",
+            return_value=factory,
+        ):
+            await documents_router._link_document_to_book_shelf(
+                course_id=course_id,
+                document_id=doc_id,
+                storage_path=storage_path,
+            )
+
+    def _session_factory(self, session):
+        class _FakeCtx:
+            def __init__(self, s):
+                self._s = s
+
+            async def __aenter__(self):
+                return self._s
+
+            async def __aexit__(self, *args):
+                return None
+
+        def _factory():
+            return _FakeCtx(session)
+
+        return _factory
+
+    @pytest.mark.asyncio
+    async def test_link_creates_placeholder_doc_and_link_row(self) -> None:
+        from learning_platform.infrastructure.persistence.models.book import (
+            BookShelfDocumentRow,
+        )
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+
+        shelf = MagicMock()
+        shelf.id = UUID("11111111-1111-1111-1111-111111111111")
+        added: list[Any] = []
+        committed = [0]
+
+        class _ScalarResult:
+            def __init__(self, value):
+                self._value = value
+
+            def scalars(self):
+                return self
+
+            def first(self):
+                return self._value
+
+        class _FakeSession:
+            async def execute(self, stmt):
+                return _ScalarResult(shelf)
+
+            async def get(self, model, pk):
+                return None
+
+            def add(self, row):
+                added.append(row)
+
+            async def commit(self):
+                committed[0] += 1
+
+        session = _FakeSession()
+        doc_id = "00000000-0000-0000-0000-000000000042"
+        await self._run_link(42, doc_id, "uploads/42/notes.pdf", self._session_factory(session))
+
+        assert committed[0] == 1
+        assert len(added) == 2
+        assert isinstance(added[0], CanonicalDocumentRow)
+        assert added[0].id == UUID(doc_id)
+        assert added[0].source == "uploads/42/notes.pdf"
+        assert isinstance(added[1], BookShelfDocumentRow)
+        assert added[1].shelf_id == shelf.id
+        assert added[1].document_id == UUID(doc_id)
+
+    @pytest.mark.asyncio
+    async def test_link_skips_when_no_shelf_for_course(self) -> None:
+        added: list[Any] = []
+        committed = [0]
+
+        class _ScalarResult:
+            def __init__(self, value):
+                self._value = value
+
+            def scalars(self):
+                return self
+
+            def first(self):
+                return self._value
+
+        class _FakeSession:
+            async def execute(self, stmt):
+                return _ScalarResult(None)
+
+            async def get(self, model, pk):
+                return None
+
+            def add(self, row):
+                added.append(row)
+
+            async def commit(self):
+                committed[0] += 1
+
+        session = _FakeSession()
+        await self._run_link(
+            42,
+            "00000000-0000-0000-0000-000000000042",
+            "uploads/42/x.pdf",
+            self._session_factory(session),
+        )
+
+        assert committed[0] == 0
+        assert added == []
+
+    @pytest.mark.asyncio
+    async def test_link_reuses_existing_document_row(self) -> None:
+        from learning_platform.infrastructure.persistence.models.book import (
+            BookShelfDocumentRow,
+        )
+
+        shelf = MagicMock()
+        shelf.id = UUID("11111111-1111-1111-1111-111111111111")
+        existing_doc = MagicMock()
+        added: list[Any] = []
+
+        class _ScalarResult:
+            def __init__(self, value):
+                self._value = value
+
+            def scalars(self):
+                return self
+
+            def first(self):
+                return self._value
+
+        class _FakeSession:
+            async def execute(self, stmt):
+                return _ScalarResult(shelf)
+
+            async def get(self, model, pk):
+                return existing_doc
+
+            def add(self, row):
+                added.append(row)
+
+            async def commit(self):
+                pass
+
+        session = _FakeSession()
+        await self._run_link(
+            42,
+            "00000000-0000-0000-0000-000000000042",
+            "uploads/42/x.pdf",
+            self._session_factory(session),
+        )
+
+        assert len(added) == 1
+        assert isinstance(added[0], BookShelfDocumentRow)
+
+    @pytest.mark.asyncio
+    async def test_link_best_effort_does_not_raise(self) -> None:
+        from routers import documents as documents_router
+
+        with patch(
+            "learning_platform.api.deps.get_session_factory",
+            side_effect=RuntimeError("db unavailable"),
+        ):
+            await documents_router._link_document_to_book_shelf(
+                course_id=42,
+                document_id="00000000-0000-0000-0000-000000000042",
+                storage_path="uploads/42/x.pdf",
+            )
+
+
 class TestDocumentList:
     """GET /api/courses/{course_id}/documents"""
 
     @pytest.mark.asyncio
     async def test_list_course_not_found_returns_404(self, authed_app) -> None:
-        with patch(
-            "routers.documents.get_course", new_callable=AsyncMock, return_value=None
-        ):
+        with patch("routers.documents.get_course", new_callable=AsyncMock, return_value=None):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
             ) as client:
@@ -733,9 +883,7 @@ class TestDocumentDelete:
 
     @pytest.mark.asyncio
     async def test_delete_not_found_returns_404(self, authed_app) -> None:
-        with patch(
-            "routers.documents.get_document", new_callable=AsyncMock, return_value=None
-        ):
+        with patch("routers.documents.get_document", new_callable=AsyncMock, return_value=None):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
             ) as client:
@@ -771,9 +919,7 @@ class TestDocumentProcess:
 
     @pytest.mark.asyncio
     async def test_process_doc_not_found_returns_404(self, authed_app) -> None:
-        with patch(
-            "routers.documents.get_document", new_callable=AsyncMock, return_value=None
-        ):
+        with patch("routers.documents.get_document", new_callable=AsyncMock, return_value=None):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
             ) as client:
@@ -794,9 +940,7 @@ class TestDocumentProcess:
         assert resp.status_code == 400
 
     @pytest.mark.asyncio
-    async def test_process_enqueue_error_returns_500(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_process_enqueue_error_returns_500(self, authed_app, tmp_path: Path) -> None:
         fake_pdf = tmp_path / "doc.pdf"
         fake_pdf.write_bytes(b"fake")
         with (
@@ -818,9 +962,7 @@ class TestDocumentProcess:
         assert resp.status_code == 500
 
     @pytest.mark.asyncio
-    async def test_process_new_start_returns_202(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_process_new_start_returns_202(self, authed_app, tmp_path: Path) -> None:
         fake_pdf = tmp_path / "doc.pdf"
         fake_pdf.write_bytes(b"fake")
 
@@ -860,9 +1002,7 @@ class TestDocumentProcess:
         assert data["latest_process_run"]["status"] == "pending"
 
     @pytest.mark.asyncio
-    async def test_process_already_started_returns_200(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_process_already_started_returns_200(self, authed_app, tmp_path: Path) -> None:
         fake_pdf = tmp_path / "doc.pdf"
         fake_pdf.write_bytes(b"fake")
 
@@ -1061,9 +1201,7 @@ class TestDocumentProcessRetry:
 
     @pytest.mark.asyncio
     async def test_retry_not_found_returns_404(self, authed_app) -> None:
-        with patch(
-            "routers.documents.get_document", new_callable=AsyncMock, return_value=None
-        ):
+        with patch("routers.documents.get_document", new_callable=AsyncMock, return_value=None):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
             ) as client:
@@ -1141,9 +1279,7 @@ class TestDocumentReprocess:
 
     @pytest.mark.asyncio
     async def test_reprocess_not_found_returns_404(self, authed_app) -> None:
-        with patch(
-            "routers.documents.get_document", new_callable=AsyncMock, return_value=None
-        ):
+        with patch("routers.documents.get_document", new_callable=AsyncMock, return_value=None):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
             ) as client:
@@ -1151,9 +1287,7 @@ class TestDocumentReprocess:
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_reprocess_success_returns_202(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_reprocess_success_returns_202(self, authed_app, tmp_path: Path) -> None:
         fake_pdf = tmp_path / "doc.pdf"
         fake_pdf.write_bytes(b"fake")
 
@@ -1191,9 +1325,7 @@ class TestDocumentReprocess:
         assert data["latest_process_run"]["process_id"] == 101
 
     @pytest.mark.asyncio
-    async def test_reprocess_conflict_returns_409(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_reprocess_conflict_returns_409(self, authed_app, tmp_path: Path) -> None:
         fake_pdf = tmp_path / "doc.pdf"
         fake_pdf.write_bytes(b"fake")
 
@@ -1255,9 +1387,7 @@ class TestDocumentViews:
 
     @pytest.mark.asyncio
     async def test_tree_doc_not_found_404(self, authed_app) -> None:
-        with patch(
-            "routers.documents.get_document", new_callable=AsyncMock, return_value=None
-        ):
+        with patch("routers.documents.get_document", new_callable=AsyncMock, return_value=None):
             async with AsyncClient(
                 transport=ASGITransport(app=authed_app), base_url="http://test"
             ) as client:
@@ -1286,9 +1416,7 @@ class TestDocumentViews:
         assert resp.status_code == 404
 
     @pytest.mark.asyncio
-    async def test_tree_uses_persistence_fallback(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_tree_uses_persistence_fallback(self, authed_app, tmp_path: Path) -> None:
         from routers.documents import get_service as _gs
 
         lp, result = self._stub_lp(tmp_path)
@@ -1424,9 +1552,7 @@ class TestDocumentViews:
         assert resp.status_code == 200
 
     @pytest.mark.asyncio
-    async def test_export_json_not_processed_404(
-        self, authed_app, tmp_path: Path
-    ) -> None:
+    async def test_export_json_not_processed_404(self, authed_app, tmp_path: Path) -> None:
         from routers.documents import get_service as _gs
 
         lp = MagicMock(get_cached=MagicMock(return_value=None))
@@ -1528,9 +1654,7 @@ class TestMappingService:
         from learning_platform.presentation.mappers.context import ProgressContext
 
         with pytest.raises(ValueError, match="No pipeline result cached"):
-            generate_study_experience(
-                "unknown-doc", ProgressContext(user_id=1, course_id=0)
-            )
+            generate_study_experience("unknown-doc", ProgressContext(user_id=1, course_id=0))
 
     def test_list_cached_documents_empty(self) -> None:
         from services.mapping import list_cached_documents

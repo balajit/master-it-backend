@@ -71,10 +71,18 @@ async def add_course(
         raise HTTPException(status_code=409, detail=str(e))
     logger.info("Course created with id=%d", course_id)
     try:
-        await _create_book_shelf(course_id=course_id, title=course.title)
+        await _create_lp_course(
+            course_id=course_id,
+            title=course.title,
+            description=course.description,
+            number_of_credits=course.number_of_credits,
+            difficulty=course.difficulty,
+            status=course.status,
+            owner_id=user["id"],
+        )
     except Exception as exc:
         logger.warning(
-            "LP book-shelf sync failed for course %d (title=%r): %s",
+            "LP course sync failed for course %d (title=%r): %s",
             course_id,
             course.title,
             exc,
@@ -83,11 +91,10 @@ async def add_course(
 
 
 async def _create_book_shelf(course_id: int, title: str) -> None:
-    """Persist an LP book shelf row directly (best-effort).
+    """Legacy helper — now handled inside _create_lp_course.
 
-    Mirrors ``_ensure_lp_document_process`` in ``routers.documents``: writes
-    ``lp_book_shelf`` through the shared LP session factory instead of an HTTP
-    round trip.  Failures are logged but never fail course creation.
+    Kept for backward compatibility; new code should use _create_lp_course
+    which creates both lp_courses and lp_book_shelf in one transaction.
     """
     try:
         from learning_platform.api.deps import get_session_factory
@@ -97,13 +104,57 @@ async def _create_book_shelf(course_id: int, title: str) -> None:
 
         session_factory = get_session_factory()
         async with session_factory() as session:
-            session.add(
-                BookShelfRow(name=title, course_id=course_id_to_uuid(course_id))
-            )
+            session.add(BookShelfRow(name=title, course_id=course_id_to_uuid(course_id)))
             await session.commit()
     except Exception as exc:
         logger.warning(
             "LP book-shelf creation failed for course %d (title=%r): %s",
+            course_id,
+            title,
+            exc,
+        )
+
+
+async def _create_lp_course(
+    course_id: int,
+    title: str,
+    description: str,
+    number_of_credits: int,
+    difficulty: str,
+    status: str,
+    owner_id: int,
+) -> None:
+    """Persist LP course and book shelf rows directly (best-effort).
+
+    Creates ``lp_courses`` and then ``lp_book_shelf`` in the same
+    transaction, reusing the id from ``lp_courses`` for the shelf's
+    ``course_id`` so both rows share the deterministic UUID derived
+    from the integer ``course_id``.
+    """
+    try:
+        from learning_platform.api.deps import get_session_factory
+        from learning_platform.infrastructure.persistence.models.book import BookShelfRow
+        from learning_platform.infrastructure.persistence.models.course import CourseRow
+
+        lp_course_id = course_id_to_uuid(course_id)
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            course_row = CourseRow(
+                id=lp_course_id,
+                title=title,
+                description=description,
+                number_of_credits=number_of_credits,
+                difficulty=difficulty,
+                status=status,
+                owner_id=owner_id,
+            )
+            session.add(course_row)
+            # Use the id from lp_courses for the shelf's course_id
+            session.add(BookShelfRow(name=title, course_id=course_row.id))
+            await session.commit()
+    except Exception as exc:
+        logger.warning(
+            "LP course creation failed for course %d (title=%r): %s",
             course_id,
             title,
             exc,
@@ -181,9 +232,7 @@ async def get_course_study_plan(
 
         all_chapters.extend(
             [
-                chapter.model_copy(
-                    update={"order": chapter.order + chapter_order_offset}
-                )
+                chapter.model_copy(update={"order": chapter.order + chapter_order_offset})
                 for chapter in doc_chapters
             ]
         )
@@ -290,9 +339,7 @@ async def _fetch_book_chapters(
             title_to_lessons.setdefault(title.lower(), []).append(row)
 
         for rows in title_to_lessons.values():
-            rows.sort(
-                key=lambda value: (value.get("display_order", 0), value.get("id", 0))
-            )
+            rows.sort(key=lambda value: (value.get("display_order", 0), value.get("id", 0)))
 
         section_ids_seen: list[int] = list(
             {

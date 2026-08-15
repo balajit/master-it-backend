@@ -30,6 +30,7 @@ class BookRow(Base):
     document_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("lp_documents.id", ondelete="CASCADE"), unique=True, index=True
     )
+    book_shelf_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(512), default="")
     metadata_json: Mapped[dict[str, object] | None] = mapped_column(
         JsonType, name="metadata", nullable=True
@@ -48,6 +49,9 @@ class BookChapterRow(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     document_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("lp_documents.id", ondelete="CASCADE"), index=True
+    )
+    book_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_books.id", ondelete="CASCADE"), nullable=True, index=True
     )
     unit_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(512), default="")
@@ -111,18 +115,23 @@ class BookItemRow(Base):
 
 
 # ── Learning platform (lp_) domain ────────────────────────────────────────────
-# lp_* tables never reference non-lp_* tables via foreign keys; cross-domain
-# columns such as course_id are stored as plain UUID values.
 
 
 class BookShelfRow(Base):
-    """A named shelf grouping of course content (lp_ domain)."""
+    """A named shelf grouping of course content (lp_ domain).
+
+    ``course_id`` is a FK to ``lp_courses.id`` so every shelf is anchored to
+    an LP course. LP tables may reference each other; cross-domain references
+    to non-lp tables remain plain UUIDs.
+    """
 
     __tablename__ = "lp_book_shelf"
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String, nullable=False)
-    course_id: Mapped[uuid.UUID] = mapped_column(nullable=False)
+    course_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("lp_courses.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
