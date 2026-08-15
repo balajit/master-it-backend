@@ -718,7 +718,7 @@ async def _link_document_to_book_shelf(
                         nodes_json=[],
                     )
                 )
-            session.add(BookShelfDocumentRow(shelf_id=shelf.id, document_id=doc_uuid))
+            session.add(BookShelfDocumentRow(book_shelf_id=shelf.id, document_id=doc_uuid))
             await session.commit()
     except Exception as exc:
         logger.warning(

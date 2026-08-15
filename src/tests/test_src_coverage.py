@@ -724,7 +724,7 @@ class TestLinkDocumentToBookShelf:
         assert added[0].id == UUID(doc_id)
         assert added[0].source == "uploads/42/notes.pdf"
         assert isinstance(added[1], BookShelfDocumentRow)
-        assert added[1].shelf_id == shelf.id
+        assert added[1].book_shelf_id == shelf.id
         assert added[1].document_id == UUID(doc_id)
 
     @pytest.mark.asyncio

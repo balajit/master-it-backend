@@ -139,7 +139,7 @@ class TestBookShelfDocumentRow:
     def test_composite_primary_key(self) -> None:
         table = BookShelfDocumentRow.__table__
         pk_columns = [col.name for col in table.primary_key.columns]
-        assert pk_columns == ["shelf_id", "document_id"]
+        assert pk_columns == ["book_shelf_id", "document_id"]
 
     def test_foreign_keys_cascade(self) -> None:
         table = BookShelfDocumentRow.__table__
@@ -149,10 +149,10 @@ class TestBookShelfDocumentRow:
 
     def test_construction(self) -> None:
         row = BookShelfDocumentRow(
-            shelf_id=uuid.uuid4(),
+            book_shelf_id=uuid.uuid4(),
             document_id=uuid.uuid4(),
         )
-        assert row.shelf_id is not None
+        assert row.book_shelf_id is not None
         assert row.document_id is not None
 
 

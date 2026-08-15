@@ -145,7 +145,7 @@ class BookShelfDocumentRow(Base):
 
     __tablename__ = "lp_book_shelf_documents"
 
-    shelf_id: Mapped[uuid.UUID] = mapped_column(
+    book_shelf_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("lp_book_shelf.id", ondelete="CASCADE"), primary_key=True
     )
     document_id: Mapped[uuid.UUID] = mapped_column(
