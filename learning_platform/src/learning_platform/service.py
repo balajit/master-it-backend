@@ -294,16 +294,17 @@ class LearningPlatformService:
                     )
                 ]
 
-            # For URL sources the parser's temp HTML path must be replaced
+            # For URL sources the primary document's source must be replaced
             # with the original URL so lp_documents.source == lp_document_process.abs_path.
-            # Only the primary document's source is forced to the original URL;
-            # secondary documents (walk_child_pages partitions) keep their own
-            # child URLs so they remain distinct and don't get deduped.
+            # Only the primary document is aligned; secondary documents
+            # (walk_child_pages partitions) keep their own child URLs so they
+            # remain distinct and don't get deduped.  Never rewrite a
+            # secondary's source to the primary URL: the persist loop derives
+            # each doc id from its own source, so clobbering would collapse
+            # every secondary onto the primary's id.
             if is_url_source(file_path):
                 for out in outputs:
                     if out.document is result.document:
-                        out.document.source = file_path
-                    elif not is_url_source(out.document.source):
                         out.document.source = file_path
                 if result.document is not None and not is_url_source(result.document.source):
                     try:
