@@ -1,61 +1,43 @@
-# LP_TODO — Reporting refactor work plan
-
-Tracking list for the graph-driven triage reporting build. See
-`MCPREPORTING.md` for the full design reference.
-
-## Graph-centered architecture (current)
-
-The schema graph is auto-derived from the DB foreign keys at runtime; reports
-are rebuilt from bidirectional traversal buckets. No hand-maintained registry,
-no generated SQL tree.
-
-- [x] `reporting/graph_reporting_service.py` — `GraphReportService`: resolves
-  `ReportScope`, runs the full-tree traversal, merges `TableData` buckets,
-  rebuilds the triage contract (`DatabaseEntriesReportPage`, `TableReport`,
-  `MissingEntryTable`, `ColumnNullStat`, `ForeignKeyGap`, `ReportScope`)
-- [x] `reporting/full_triage_reporting_service.py` —
-  `FullTreeTriageReportingService`: concurrent upstream + downstream BFS sweep
-  from each seed; `boot_up`/`boot_status` gating; `allow_list`/`block_list`/
-  `max_depth`/`default_initial_column` via `TraversalConfig`
-- [x] `reporting/scope.py` — `GraphScopeResolver` + `ScopeSeed`: global seeds
-  every root table (no incoming edges); document seeds `lp_documents`
-  (source match, UUID fallback); course seeds `lp_courses`
-- [x] `reporting/mcp_reporting_model.py` — `TraversalConfig`, `DataRow`,
-  `TableData`, `TraversalSuccessResponse`
-- [x] `mcp_server/sql_metadata_gen.py` — `SQLMetadataManager`: reflects
-  Postgres `information_schema` FKs into the graph (`parent -> child`, edges
-  carry `parent_pk`/`child_fk`); booted once per server lifetime
-- [x] `mcp_server/reporting_server.py` — 4 MCP tools on `GraphReportService`:
-  `db.report_all_entries`, `db.report_missing_entries`,
-  `db.report_table_page`, `db.fetch_full_tree_triage`;
-  `create_report_mcp_server(graph_service=None, session_factory=None)`
-- [x] `mcp_server/triage_service_driver.py` — agent driver over
-  `FullTreeTriageReportingService`
-- [x] `rules/defaults.py` — `build_default_rule_set` v2.0.0: `table_non_empty`
-  on `lp_documents`, `cross_table_minimum`
-  `ratio.lp_book_page.to.lp_book_lesson` (FK-integrity rules intentionally
-  omitted — the graph is derived from the DB definitions themselves)
-- [x] `triage/agent.py` — evaluates report payloads against the rule set
-- [x] Tests:
-  - [x] `tests/unit/test_graph_reporting_service.py` — triage contract from a
-        seeded in-memory graph (global/document/course), missing entries,
-        pagination, cursors, include_rows, edge-derived column stats, FK-gap
-        detection, scope-resolver seeds
-  - [x] `tests/unit/test_full_tree_reporting_service.py` — boot-up gating,
-        up/down sweeps, allow/block lists, `max_depth`, empty-data,
-        unknown-table errors, default initial column
-  - [x] `tests/unit/test_mcp_server.py` — MCP tool exposure (graph-service
-        stubs)
-  - [x] `tests/unit/test_triage_agent.py` — rule evaluation
-  - [x] `tests/unit/conftest.py` — `SqliteSQLMetadataManager` (graph from ORM
-        `lp_*` FK metadata), in-memory async engine + session factory, booted
-        `graph_service`
-- [x] Deleted legacy stack: `reporting/core/` (registry, SQL builder, walker,
-  loader, bootstrap, `rp_models.py`), `reporting/blocks/`, `reporting/sql/`,
-  `reporting/functions.py`, `reporting/service.py`, `reporting_server_v1.py`,
-  `triage_reporting_service.py`; `db.report_blocks`/`db.report_dependency_chain`
-  removed
-- [x] Docs updated: `MCPREPORTING.md` rewritten for the graph design
-- [x] `uv run ruff check .` / `uv run ruff format .` clean
-- [x] `uv run pytest` green (777 passed; 12 pre-existing env errors in
-  `tests/server/test_poller_db_state.py` require DATABASE_URL/S3/JWT config)
+Gaps for Triaging Agent
+1. No Direct lp_documents → lp_pipeline_logs Link
+- Pipeline logs only reference document_process_id (nullable), not document_id
+- To trace a document's pipeline, must: lp_documents → find lp_document_process by abs_path=source → get document_process_id → query lp_pipeline_logs
+- The scope.py resolver does this join but it's not exposed as a direct FK
+2. lp_pipeline_logs.source Loses Context
+- Stores only Path(file_path).name (basename), not full URL/path
+- Can't distinguish two runs on same filename from different sources
+- Makes correlation error-prone for URL sources
+3. Unstructured output Field
+- output is String(1024) storing either elapsed_seconds (as string) or error message
+- No structured payload: node counts, unit counts, concept counts, graph nodes, etc.
+- Can't answer "how many units did this stage produce?" from DB alone
+4. No Stage Transition Timeline
+- Events (STAGE_STARTED/COMPLETED/FAILED) are emitted to event bus but only result + output persisted
+- No queryable timeline: when did normalizer start/complete? How long between stages?
+5. Opaque resume_state_json
+- JSON blob in lp_document_process with no standard schema
+- Contains normalized_document, units, concepts, graph checkpoints but triaging agent can't easily parse "what was completed before failure"
+6. Retry/Reprocess Correlation Missing
+- run_mode indicates retry/reprocess but no original_process_id FK
+- Can't link a retry run to its original failure for comparison
+7. Free-Text Error Classification
+- error_message in lp_document_process is unstructured text
+- No error code/category (e.g., PARSER_TIMEOUT, ENRICHER_LLM_QUOTA, GRAPH_CYCLE)
+- Triaging agent must regex-parse to categorize
+8. Nullable document_process_id in Pipeline Logs
+- Some logs may be orphaned (no process link)
+- reporting_server.py line 23: document_process_id: Mapped[uuid.UUID | None]
+9. No Aggregated Document Health View
+- To assess a document: check lp_documents exists → check lp_document_process status → check lp_pipeline_logs for errors → check downstream tables (lp_books, lp_learning_units) have rows
+- This requires 5+ separate queries; no materialized view or denormalized status column on lp_documents
+10. Scope Resolution Limited to lp_documents/lp_courses
+- GraphScopeResolver only seeds from lp_documents (by UUID), lp_courses, or all root tables
+- Can't start from lp_document_process directly via scope tools (though fetch_full_tree_triage can)
+Suggested Improvements (for a follow-up plan)
+1. Add document_id FK to lp_pipeline_logs (nullable, for direct document correlation)
+2. Store full source path/URL in lp_pipeline_logs (or add source_full column)
+3. Structured stage output: Add stage_output_json column to lp_pipeline_logs with {nodes: N, units: M, concepts: K, elapsed_ms: X}
+4. Add original_process_id FK to lp_document_process for retry chains
+5. Error code enum column on lp_document_process (error_code: Enum)
+6. Denormalize last_pipeline_status on lp_documents (success/failed/pending + timestamp)
+7. Expose lp_document_process as a scope seed in GraphScopeResolver
