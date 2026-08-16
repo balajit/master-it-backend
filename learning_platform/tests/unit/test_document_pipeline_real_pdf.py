@@ -316,8 +316,12 @@ class TestDocumentUploadWithRealPDF:
             ) as client:
                 with open(TEST_PDF_PATH, "rb") as f:
                     resp = await client.post(
-                        "/api/documents/upload",
+                        "/lp/api/documents/upload",
                         files={"file": (TEST_PDF_PATH.name, f, "application/pdf")},
+                        data={
+                            "course_name": "Test Course",
+                            "course_id": "123e4567-e89b-12d3-a456-426614174000",
+                        },
                     )
 
         assert resp.status_code == 201
@@ -348,8 +352,12 @@ class TestDocumentUploadWithRealPDF:
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
                 resp = await client.post(
-                    "/api/documents/upload",
+                    "/lp/api/documents/upload",
                     files={"file": ("empty.pdf", io.BytesIO(b""), "application/pdf")},
+                    data={
+                        "course_name": "Test Course",
+                        "course_id": "123e4567-e89b-12d3-a456-426614174000",
+                    },
                 )
 
         assert resp.status_code == 201
@@ -376,8 +384,12 @@ class TestDocumentUploadWithRealPDF:
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
                 resp = await client.post(
-                    "/api/documents/upload",
+                    "/lp/api/documents/upload",
                     files={"file": ("", io.BytesIO(b"content"), "application/pdf")},
+                    data={
+                        "course_name": "Test Course",
+                        "course_id": "123e4567-e89b-12d3-a456-426614174000",
+                    },
                 )
 
         # FastAPI returns 422 for empty filename due to validation
@@ -429,7 +441,7 @@ class TestDocumentProcessWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -478,7 +490,7 @@ class TestDocumentProcessWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 200
         mock_service.process.assert_awaited_once()
@@ -502,7 +514,7 @@ class TestDocumentTreeWithRealPDF:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/tree")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -531,7 +543,7 @@ class TestDocumentTreeWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/tree")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 404
 
@@ -554,7 +566,7 @@ class TestLearningUnitsWithRealPDF:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/units")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/units")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -584,7 +596,7 @@ class TestLearningUnitsWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/units")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/units")
 
         assert resp.status_code == 404
 
@@ -607,7 +619,7 @@ class TestConceptGraphWithRealPDF:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/concepts")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -638,7 +650,7 @@ class TestConceptGraphWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/concepts")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
 
         assert resp.status_code == 404
 
@@ -661,7 +673,7 @@ class TestStudyPlanWithRealPDF:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/study-plan")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -697,7 +709,7 @@ class TestStudyPlanWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/study-plan")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
 
         assert resp.status_code == 404
 
@@ -729,7 +741,7 @@ class TestJsonExportWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/export/json")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -750,7 +762,7 @@ class TestJsonExportWithRealPDF:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/export/json")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
 
         assert resp.status_code == 404
 
@@ -789,7 +801,7 @@ class TestDocumentPipelineFailures:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 404
         assert "not found" in resp.json()["detail"].lower()
@@ -828,7 +840,7 @@ class TestDocumentPipelineFailures:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 500
         assert "pipeline failed" in resp.json()["detail"].lower()
@@ -860,7 +872,7 @@ class TestDocumentPipelineFailures:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 404
         assert "no uploaded file found" in resp.json()["detail"].lower()
@@ -897,7 +909,7 @@ class TestDocumentPipelineFailures:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/enrich")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
         assert resp.status_code == 500
         assert "pipeline failed" in resp.json()["detail"].lower()
@@ -928,7 +940,7 @@ class TestDocumentPipelineFailures:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/enrich")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
         assert resp.status_code == 404
 
@@ -942,7 +954,7 @@ class TestDocumentPipelineFailures:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.post(f"/api/documents/{doc_id}/enrich")
+            resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
         assert resp.status_code == 200
         assert resp.json()["message"] == "Document already processed (cached result)"
@@ -978,7 +990,7 @@ class TestDocumentPipelineFailures:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/tree")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -1016,7 +1028,7 @@ class TestDocumentPipelineFailures:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/units")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/units")
 
         # When cached, returns 200 with empty list (not 404)
         assert resp.status_code == 200
@@ -1053,7 +1065,7 @@ class TestDocumentPipelineFailures:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/concepts")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
 
         # When cached, returns 200 with empty list (not 404)
         assert resp.status_code == 200
@@ -1095,8 +1107,12 @@ class TestFullPipelineIntegrationWithRealPDF:
             ) as client:
                 with open(TEST_PDF_PATH, "rb") as f:
                     upload_resp = await client.post(
-                        "/api/documents/upload",
+                        "/lp/api/documents/upload",
                         files={"file": (TEST_PDF_PATH.name, f, "application/pdf")},
+                        data={
+                            "course_name": "Test Course",
+                            "course_id": "123e4567-e89b-12d3-a456-426614174000",
+                        },
                     )
 
         assert upload_resp.status_code == 201
@@ -1119,31 +1135,31 @@ class TestFullPipelineIntegrationWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                process_resp = await client.post(f"/api/documents/{doc_id}/process")
+                process_resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert process_resp.status_code == 200
 
         # Step 3: View Tree
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            tree_resp = await client.get(f"/api/documents/{doc_id}/tree")
+            tree_resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
         assert tree_resp.status_code == 200
         assert tree_resp.json()["doc_id"] == str(doc_id)
 
         # Step 4: View Units
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            units_resp = await client.get(f"/api/documents/{doc_id}/units")
+            units_resp = await client.get(f"/lp/api/documents/{doc_id}/units")
         assert units_resp.status_code == 200
         assert units_resp.json()["count"] == 1
 
         # Step 5: View Concepts
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            concepts_resp = await client.get(f"/api/documents/{doc_id}/concepts")
+            concepts_resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
         assert concepts_resp.status_code == 200
         assert concepts_resp.json()["total_concepts"] == 2
 
         # Step 6: View Study Plan
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            plan_resp = await client.get(f"/api/documents/{doc_id}/study-plan")
+            plan_resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
         assert plan_resp.status_code == 200
         assert plan_resp.json()["total_lessons"] == 1
 
@@ -1158,7 +1174,7 @@ class TestFullPipelineIntegrationWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                export_resp = await client.get(f"/api/documents/{doc_id}/export/json")
+                export_resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
 
         assert export_resp.status_code == 200
         assert export_resp.json()["doc_id"] == str(doc_id)

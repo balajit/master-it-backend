@@ -5,7 +5,6 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 from uuid import UUID
-from uuid import UUID
 
 _src_dir: str = str(Path(__file__).resolve().parent.parent)
 if _src_dir not in sys.path:
@@ -22,9 +21,9 @@ from schemas import (  # noqa: E402
 )
 from services.progress import (  # noqa: E402
     calculate_completed,
+    determine_goal_status,
     determine_lesson_status,
     determine_practice_status,
-    determine_goal_status,
     determine_quiz_status,
     mastery_pct,
     merge_lesson_status,
@@ -33,7 +32,6 @@ from services.progress import (  # noqa: E402
     progress_squares,
     stats,
 )
-
 
 # ── Status Determination ────────────────────────────────────────────────────
 

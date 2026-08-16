@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from hashlib import sha256
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -70,7 +71,7 @@ class AgenticActionService:
 
             document_process_repo = DocumentProcessRepository(session)
             existing_rows = await document_process_repo.list_entries_by_ids(request.process_ids)
-            existing_ids = [int(row.id) for row in existing_rows]
+            existing_ids = [row.id for row in existing_rows]
             existing_id_set = set(existing_ids)
             requested_ids = self._normalize_process_ids(request.process_ids)
             missing_ids = sorted(
@@ -86,9 +87,9 @@ class AgenticActionService:
 
             target_summary: dict[str, object] = {
                 "target_key": target_key,
-                "requested_ids": requested_ids,
-                "target_process_ids": existing_ids,
-                "missing_process_ids": missing_ids,
+                "requested_ids": [str(process_id) for process_id in requested_ids],
+                "target_process_ids": [str(process_id) for process_id in existing_ids],
+                "missing_process_ids": [str(process_id) for process_id in missing_ids],
                 "deleted_process_ids": [],
                 "deleted_pipeline_log_count": 0,
                 "restored_row_count": 0,
@@ -170,7 +171,9 @@ class AgenticActionService:
                 ) = await document_process_repo.delete_entries_by_ids(target_process_ids)
 
                 target_summary = self._target_summary(row)
-                target_summary["deleted_process_ids"] = deleted_ids
+                target_summary["deleted_process_ids"] = [
+                    str(process_id) for process_id in deleted_ids
+                ]
                 target_summary["deleted_pipeline_log_count"] = deleted_pipeline_log_count
 
                 await rollback_repo.mark_applied(
@@ -300,7 +303,7 @@ class AgenticActionService:
         self,
         row: RollBackAgentActionRow,
         *,
-        requested_ids: list[int],
+        requested_ids: list[UUID],
         status: str,
     ) -> PreparedAgentActionResult:
         return PreparedAgentActionResult(
@@ -322,7 +325,7 @@ class AgenticActionService:
         row: RollBackAgentActionRow,
     ) -> ExecutedAgentActionResult:
         summary = self._target_summary(row)
-        deleted_process_ids = self._coerce_int_list(summary.get("deleted_process_ids"))
+        deleted_process_ids = self._coerce_uuid_list(summary.get("deleted_process_ids"))
         missing_process_ids = self._missing_process_ids(row)
         deleted_pipeline_log_count = int(summary.get("deleted_pipeline_log_count", 0))
         return ExecutedAgentActionResult(
@@ -368,22 +371,22 @@ class AgenticActionService:
         summary: dict[str, Any] = dict(row.target_summary_json or {})
         return summary
 
-    def _target_process_ids(self, row: RollBackAgentActionRow) -> list[int]:
+    def _target_process_ids(self, row: RollBackAgentActionRow) -> list[UUID]:
         summary = self._target_summary(row)
-        return self._coerce_int_list(summary.get("target_process_ids"))
+        return self._coerce_uuid_list(summary.get("target_process_ids"))
 
-    def _missing_process_ids(self, row: RollBackAgentActionRow) -> list[int]:
+    def _missing_process_ids(self, row: RollBackAgentActionRow) -> list[UUID]:
         summary = self._target_summary(row)
-        return self._coerce_int_list(summary.get("missing_process_ids"))
+        return self._coerce_uuid_list(summary.get("missing_process_ids"))
 
-    def _build_target_key(self, process_ids: list[int]) -> str:
+    def _build_target_key(self, process_ids: list[UUID]) -> str:
         normalized_ids = self._normalize_process_ids(process_ids)
         id_list = ",".join(str(process_id) for process_id in normalized_ids)
         payload = f"delete_document_process_runs|v1|process_ids={id_list}"
         return sha256(payload.encode("utf-8")).hexdigest()
 
     @staticmethod
-    def _normalize_process_ids(process_ids: list[int]) -> list[int]:
+    def _normalize_process_ids(process_ids: list[UUID]) -> list[UUID]:
         return sorted(set(process_ids))
 
     def _build_undo_steps(
@@ -396,9 +399,9 @@ class AgenticActionService:
             steps.append(
                 {
                     "table": "lp_document_process",
-                    "pk": {"id": int(row.id)},
+                    "pk": {"id": str(row.id)},
                     "row": {
-                        "id": int(row.id),
+                        "id": str(row.id),
                         "source": row.source,
                         "abs_path": row.abs_path,
                         "status": row.status,
@@ -418,15 +421,19 @@ class AgenticActionService:
             steps.append(
                 {
                     "table": "lp_pipeline_logs",
-                    "pk": {"id": int(row.id)},
+                    "pk": {"id": str(row.id)},
                     "row": {
-                        "id": int(row.id),
+                        "id": str(row.id),
                         "source": row.source,
                         "stage": row.stage,
                         "output": row.output,
                         "result": row.result,
                         "created_at": self._serialize_datetime(row.created_at),
-                        "document_process_id": row.document_process_id,
+                        "document_process_id": (
+                            str(row.document_process_id)
+                            if row.document_process_id is not None
+                            else None
+                        ),
                     },
                 }
             )
@@ -457,7 +464,9 @@ class AgenticActionService:
             row_id_raw = row_data.get("id")
             if row_id_raw is None:
                 continue
-            row_id = int(row_id_raw)
+            row_id = self._optional_uuid(row_id_raw)
+            if row_id is None:
+                continue
             existing = await session.get(DocumentProcessRow, row_id)
             if existing is None:
                 process_row = DocumentProcessRow(
@@ -505,7 +514,9 @@ class AgenticActionService:
             row_id_raw = row_data.get("id")
             if row_id_raw is None:
                 continue
-            row_id = int(row_id_raw)
+            row_id = self._optional_uuid(row_id_raw)
+            if row_id is None:
+                continue
             existing = await session.get(PipelineLogRow, row_id)
             if existing is not None:
                 continue
@@ -516,7 +527,7 @@ class AgenticActionService:
                 output=str(row_data.get("output", "")),
                 result=str(row_data.get("result", "success")),
                 created_at=self._optional_datetime(row_data.get("created_at")),
-                document_process_id=self._optional_int(row_data.get("document_process_id")),
+                document_process_id=self._optional_uuid(row_data.get("document_process_id")),
             )
             await session.merge(pipeline_row)
             restored_count += 1
@@ -531,14 +542,15 @@ class AgenticActionService:
         return str(value)
 
     @staticmethod
-    def _optional_int(value: object) -> int | None:
+    def _optional_uuid(value: object) -> UUID | None:
         if value is None:
             return None
-        if isinstance(value, bool):
-            return int(value)
-        if isinstance(value, int | float | str):
-            return int(value)
-        return None
+        if isinstance(value, UUID):
+            return value
+        try:
+            return UUID(str(value))
+        except (ValueError, TypeError):
+            return None
 
     @staticmethod
     def _optional_dict(value: object) -> dict[str, object] | None:
@@ -571,12 +583,12 @@ class AgenticActionService:
         return value.isoformat()
 
     @staticmethod
-    def _coerce_int_list(value: object) -> list[int]:
+    def _coerce_uuid_list(value: object) -> list[UUID]:
         if not isinstance(value, list):
             return []
-        output: list[int] = []
+        output: list[UUID] = []
         for item in value:
-            coerced = AgenticActionService._optional_int(item)
+            coerced = AgenticActionService._optional_uuid(item)
             if coerced is None:
                 continue
             output.append(coerced)

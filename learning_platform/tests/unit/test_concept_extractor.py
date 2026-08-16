@@ -8,14 +8,17 @@ import pytest
 
 from learning_platform.models.annotation import (
     DefinitionAnnotation,
+    EquationAssociationAnnotation,
     KeyTermAnnotation,
     ObjectiveAnnotation,
 )
 from learning_platform.models.concept import Concept, ConceptCategory, ConceptMap, RelationType
 from learning_platform.models.document import (
     CanonicalDocument,
+    Definition,
     DocumentMetadata,
     DocumentNode,
+    Equation,
     Heading,
     HeadingLevel,
     Paragraph,
@@ -26,7 +29,7 @@ from learning_platform.models.learning_unit import LearningUnit, UnitType
 from learning_platform.stages.concept_extractor.annotation_strategy import AnnotationStrategy
 from learning_platform.stages.concept_extractor.extractor import ConceptExtractor
 from learning_platform.stages.concept_extractor.llm_strategy import LlmConceptStrategy
-from learning_platform.stages.concept_extractor.text_strategy import TextPatternStrategy
+from learning_platform.stages.concept_extractor.text_strategy import RuleBasedConceptExtractor
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Helpers
@@ -55,6 +58,14 @@ def _heading(text: str, level: int = 2) -> DocumentNode:
             text=StyledText(runs=[TextRun(text=text)]),
         ),
     )
+
+
+def _equation_node(label: str) -> DocumentNode:
+    return DocumentNode(content=Equation(label=label, latex="F = ma"))
+
+
+def _definition_node(term: str, definition: str = "") -> DocumentNode:
+    return DocumentNode(content=Definition(term=term, definition=definition))
 
 
 def _unit(
@@ -129,56 +140,120 @@ class TestAnnotationStrategy:
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# TextPatternStrategy
+# RuleBasedConceptExtractor (text_strategy)
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-class TestTextPatternStrategy:
-    def test_skill_detected(self) -> None:
-        doc = _doc(_para("Learning objective: Understand photosynthesis."))
-        concepts = TextPatternStrategy().extract(doc, [], [])
-        skills = [c for c in concepts if c.category == ConceptCategory.SKILL]
-        assert len(skills) >= 1
-        assert any("photosynthesis" in c.name.lower() for c in skills)
+class TestRuleBasedConceptExtractor:
+    def test_equation_node_becomes_formula(self) -> None:
+        doc = _doc(_para("Background text."), _equation_node("eq. 3.2"))
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        formulas = [c for c in cmap.concepts if c.category == ConceptCategory.FORMULA]
+        assert len(formulas) == 1
+        assert formulas[0].name == "eq. 3.2"
 
-    def test_process_detected(self) -> None:
-        doc = _doc(_para("Step 1: Heat the oven to 350 degrees."))
-        concepts = TextPatternStrategy().extract(doc, [], [])
-        processes = [c for c in concepts if c.category == ConceptCategory.PROCESS]
-        assert len(processes) >= 1
+    def test_definition_node_becomes_definition(self) -> None:
+        doc = _doc(_definition_node("gravity", "a force between masses"))
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        definitions = [c for c in cmap.concepts if c.category == ConceptCategory.DEFINITION]
+        assert len(definitions) == 1
+        assert definitions[0].name == "gravity"
+
+    def test_definition_annotation_becomes_concept(self) -> None:
+        ann = DefinitionAnnotation(node_id=uuid4(), term="photosynthesis", definition_text="x")
+        doc = _doc(_para("Some text."))
+        cmap = RuleBasedConceptExtractor().extract(doc, [ann], [])
+        definitions = [c for c in cmap.concepts if c.category == ConceptCategory.DEFINITION]
+        assert len(definitions) == 1
+        assert definitions[0].name == "photosynthesis"
+
+    def test_key_term_annotation_becomes_vocabulary(self) -> None:
+        ann = KeyTermAnnotation(node_id=uuid4(), term="algorithm")
+        doc = _doc(_para("Some text."))
+        cmap = RuleBasedConceptExtractor().extract(doc, [ann], [])
+        vocab = [c for c in cmap.concepts if c.category == ConceptCategory.VOCABULARY]
+        assert len(vocab) == 1
+        assert vocab[0].name == "algorithm"
+
+    def test_objective_annotation_becomes_skill(self) -> None:
+        ann = ObjectiveAnnotation(node_id=uuid4(), objective_text="Understand Newton's laws")
+        doc = _doc(_para("Some text."))
+        cmap = RuleBasedConceptExtractor().extract(doc, [ann], [])
+        skills = [c for c in cmap.concepts if c.category == ConceptCategory.SKILL]
+        assert len(skills) == 1
+        assert "Newton" in skills[0].name
+
+    def test_equation_annotation_becomes_formula(self) -> None:
+        ann = EquationAssociationAnnotation(node_id=uuid4(), label="eq. 4.1")
+        doc = _doc(_para("Some text."))
+        cmap = RuleBasedConceptExtractor().extract(doc, [ann], [])
+        formulas = [c for c in cmap.concepts if c.category == ConceptCategory.FORMULA]
+        assert len(formulas) == 1
+        assert formulas[0].name == "eq. 4.1"
 
     def test_rule_detected(self) -> None:
         doc = _doc(_para("Rule: Always check your work."))
-        concepts = TextPatternStrategy().extract(doc, [], [])
-        rules = [c for c in concepts if c.category == ConceptCategory.RULE]
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        rules = [c for c in cmap.concepts if c.category == ConceptCategory.RULE]
+        assert len(rules) >= 1
+        assert "check your work" in rules[0].name.lower()
+
+    def test_law_detected(self) -> None:
+        doc = _doc(_para("Law: Energy is conserved."))
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        rules = [c for c in cmap.concepts if c.category == ConceptCategory.RULE]
         assert len(rules) >= 1
 
-    def test_formula_detected(self) -> None:
-        doc = _doc(_para("The formula: F = ma"))
-        concepts = TextPatternStrategy().extract(doc, [], [])
-        formulas = [c for c in concepts if c.category == ConceptCategory.FORMULA]
-        assert len(formulas) >= 1
+    def test_process_detected(self) -> None:
+        doc = _doc(_para("Step 1: Heat the oven to 350 degrees."))
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        processes = [c for c in cmap.concepts if c.category == ConceptCategory.PROCESS]
+        assert len(processes) >= 1
 
-    def test_fact_detected(self) -> None:
-        doc = _doc(_para("Fact: Water boils at 100 degrees Celsius."))
-        concepts = TextPatternStrategy().extract(doc, [], [])
-        facts = [c for c in concepts if c.category == ConceptCategory.FACT]
-        assert len(facts) >= 1
+    def test_algorithm_detected(self) -> None:
+        doc = _doc(_para("Algorithm: Merge sort the array."))
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        processes = [c for c in cmap.concepts if c.category == ConceptCategory.PROCESS]
+        assert len(processes) >= 1
 
     def test_empty_document(self) -> None:
         doc = _doc()
-        concepts = TextPatternStrategy().extract(doc, [], [])
-        assert concepts == []
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        assert cmap.concepts == []
+        assert cmap.relationships == []
 
     def test_mention_count_increases(self) -> None:
         doc = _doc(
-            _para("Learning objective: Master calculus."),
-            _para("Learning objective: Master calculus in practice."),
+            _definition_node("gravity", "a force between masses"),
+            _para("The force of gravity is real."),
+            _para("Gravity pulls objects down."),
         )
-        concepts = TextPatternStrategy().extract(doc, [], [])
-        skills = [c for c in concepts if c.category == ConceptCategory.SKILL]
-        assert len(skills) >= 1
-        assert skills[0].mention_count >= 2
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        gravity = [c for c in cmap.concepts if c.name.lower() == "gravity"]
+        assert len(gravity) == 1
+        assert gravity[0].mention_count >= 2
+
+    def test_importance_normalized(self) -> None:
+        doc = _doc(
+            _definition_node("gravity", "a force between masses"),
+            _para("The force of gravity is real."),
+            _para("Gravity pulls objects down."),
+            _para("Step 1: Heat the oven."),
+        )
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        assert len(cmap.concepts) >= 2
+        assert all(0.0 <= c.importance <= 1.0 for c in cmap.concepts)
+        assert max(c.importance for c in cmap.concepts) == 1.0
+
+    def test_co_occurrence_relationship(self) -> None:
+        nid1 = uuid4()
+        anns = [
+            DefinitionAnnotation(node_id=nid1, term="force", definition_text="a push"),
+            KeyTermAnnotation(node_id=nid1, term="motion"),
+        ]
+        doc = _doc(_para("force and motion"))
+        cmap = RuleBasedConceptExtractor().extract(doc, anns, [])
+        assert len(cmap.relationships) >= 1
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -268,7 +343,12 @@ class TestConceptExtractor:
         ann = DefinitionAnnotation(
             node_id=doc.nodes[0].id, term="entropy", definition_text="disorder"
         )
-        strategies = [AnnotationStrategy(), TextPatternStrategy()]
+
+        class ObjectiveStrategy:
+            def extract(self, document, annotations, units):
+                return [Concept(name="Calculate entropy", category=ConceptCategory.SKILL)]
+
+        strategies = [AnnotationStrategy(), ObjectiveStrategy()]
         cmap = ConceptExtractor(strategies).extract(doc, [ann], [])
         categories = {c.category for c in cmap.concepts}
         assert ConceptCategory.DEFINITION in categories

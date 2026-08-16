@@ -46,11 +46,8 @@ except Exception as _fastmcp_err:
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from learning_platform.agentic_ops.contracts.mcp import ReportScope
-from learning_platform.agentic_ops.mcp_server.full_triage_reporting_service import (
-    FullTreeTriageReportingService,
-)
-from learning_platform.agentic_ops.mcp_server.mcp_reporting_model import TraversalConfig
-from learning_platform.agentic_ops.reporting import TriageReportService
+from learning_platform.agentic_ops.reporting.graph_reporting_service import GraphReportService
+from learning_platform.agentic_ops.reporting.mcp_reporting_model import TraversalConfig
 
 # Force logs to stderr so stdout is reserved for JSON-RPC stdio
 logging.basicConfig(
@@ -99,25 +96,15 @@ def _get_async_session_factory() -> async_sessionmaker[AsyncSession]:
 
 
 def create_report_mcp_server(
-    report_service: Any | None = None,
-    full_service: FullTreeTriageReportingService | None = None,
+    graph_service: GraphReportService | None = None,
     session_factory: async_sessionmaker[AsyncSession] | None = None,
 ) -> Any:
     """Create the consolidated reporting MCP server (FastMCP preferred, MCPServer fallback).
 
-    Keeps the 3 existing ReportScope tools and adds fetch_full_tree_triage.
-    Services are injectable for tests; otherwise singletons are created lazily.
+    All 4 tools (3 ReportScope tools + fetch_full_tree_triage) are backed by the
+    graph service. Services are injectable for tests; otherwise the graph
+    service is created lazily with the vault-ready session factory.
     """
-    triage_service = report_service or TriageReportService()
-    # Startup hook for legacy reporting service
-    if report_service is None:
-        try:
-            triage_service.ensure_blocks_ready()
-        except Exception as exc:
-            logger.warning("ensure_blocks_ready failed: %s", exc)
-
-    full_singleton = full_service or FullTreeTriageReportingService()
-    # Session factory for FullTree (vault-ready, lazy engine)
     _session_factory = session_factory  # may be None, created per-call if needed
 
     def _resolve_session_factory() -> async_sessionmaker[AsyncSession]:
@@ -125,6 +112,14 @@ def create_report_mcp_server(
         if _session_factory is None:
             _session_factory = _get_async_session_factory()
         return _session_factory
+
+    _graph_singleton: GraphReportService | None = graph_service
+
+    def _resolve_graph_service() -> GraphReportService:
+        nonlocal _graph_singleton
+        if _graph_singleton is None:
+            _graph_singleton = GraphReportService(session_factory=_resolve_session_factory())
+        return _graph_singleton
 
     if _HAS_FASTMCP:
         mcp = FastMCP(MCP_REPORT_SERVER_NAME)  # type: ignore
@@ -141,7 +136,8 @@ def create_report_mcp_server(
         include_rows: bool = False,
     ) -> dict[str, Any]:
         parsed_scope = ReportScope.model_validate(scope)
-        result = await triage_service.report_all_entries(
+        service = _resolve_graph_service()
+        result = await service.report_all_entries(
             scope=parsed_scope,
             cursor=cursor,
             page_size=page_size,
@@ -152,7 +148,8 @@ def create_report_mcp_server(
     @mcp.tool(name="db.report_missing_entries")
     async def report_missing_entries(scope: dict[str, Any]) -> list[dict[str, Any]]:
         parsed_scope = ReportScope.model_validate(scope)
-        result = await triage_service.report_missing_entries(scope=parsed_scope)
+        service = _resolve_graph_service()
+        result = await service.report_missing_entries(scope=parsed_scope)
         return [row.model_dump(mode="json") for row in result]
 
     @mcp.tool(name="db.report_table_page")
@@ -163,7 +160,8 @@ def create_report_mcp_server(
         page_size: int = 200,
     ) -> dict[str, Any]:
         parsed_scope = ReportScope.model_validate(scope)
-        return await triage_service.report_table_page(
+        service = _resolve_graph_service()
+        return await service.report_table_page(
             scope=parsed_scope,
             table_name=table_name,
             cursor=cursor,
@@ -193,18 +191,12 @@ def create_report_mcp_server(
                 default_initial_column=config.get("default_initial_column", "id"),
             )
         try:
-            factory = _resolve_session_factory()
-            # Boot graph on first run
-            if full_singleton.graph is None:
-                async with factory() as boot_session:
-                    await full_singleton.boot_up(boot_session)
-            async with factory() as session:
-                report_data = await full_singleton.fetch_full_tree_context(
-                    session=session,
-                    start_table=start_table,
-                    start_ids=start_ids,
-                    config=t_config,
-                )
+            service = _resolve_graph_service()
+            report_data = await service.fetch_full_tree_context(
+                start_table=start_table,
+                start_ids=start_ids,
+                config=t_config,
+            )
             return report_data
         except Exception as err:
             logger.error("fetch_full_tree_triage crashed: %s", err, exc_info=True)

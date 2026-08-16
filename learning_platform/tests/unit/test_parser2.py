@@ -255,7 +255,7 @@ class TestBridgeTreeBuilding:
         right_top.column_no = 1  # norm_left=0.75 → right column
         page_two.column_no = 0
 
-        DoclingPyMuPDFMerger._sort_tree_spatially(merger, root)
+        root.children = DoclingPyMuPDFMerger._sort_tree_spatially(merger, root.children)
 
         # Expected order: left_low (p1, col0, y=0.25), right_top (p1, col1, y=0.10), page_two (p2)
         assert [child.text for child in root.children] == ["left-low", "right-top", "page-two"]
@@ -1035,8 +1035,9 @@ class TestAdapterInterface:
             merger.page_count = 3
 
             adapter = Parser2Adapter()
-            doc = adapter.parse("doc.pdf")
+            envelope = adapter.parse("doc.pdf")
 
+        doc = envelope[0]
         assert doc.title == "Doc"
         assert doc.metadata.page_count == 3
         assert len(doc.nodes) == 1

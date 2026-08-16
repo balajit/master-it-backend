@@ -22,8 +22,8 @@ from database.models import (
     SessionModel,
     StudentProgressModel,
     UnitModel,
-    UserModel,
     UserLessonProgressModel,
+    UserModel,
     UserPracticeProgressModel,
     UserQuizProgressModel,
     UserRoleModel,
@@ -34,6 +34,14 @@ from database.repositories.courses import (
     delete_course,
     get_course,
     list_courses,
+)
+from database.repositories.documents import (
+    attach_document_to_course,
+    create_document,
+    delete_document,
+    get_course_documents,
+    get_document,
+    get_documents_by_course,
 )
 from database.repositories.enrollment import (
     batch_init_lesson_progress,
@@ -46,14 +54,6 @@ from database.repositories.enrollment import (
     get_section_lesson_progress,
     list_course_enrollments,
     unlock_section_items,
-)
-from database.repositories.documents import (
-    attach_document_to_course,
-    create_document,
-    delete_document,
-    get_course_documents,
-    get_document,
-    get_documents_by_course,
 )
 from database.repositories.learning import (
     create_lesson,
@@ -99,6 +99,13 @@ from database.repositories.permissions import (
     grant_permission,
     revoke_permission,
 )
+from database.repositories.triage import (
+    complete_diagnosis_run,
+    create_diagnosis_run,
+    get_diagnosis_findings,
+    get_diagnosis_run,
+    insert_diagnosis_findings,
+)
 from database.repositories.users import (
     assign_role,
     create_local_user,
@@ -114,13 +121,6 @@ from database.repositories.users import (
     list_users,
     remove_role,
     upsert_user,
-)
-from database.repositories.triage import (
-    complete_diagnosis_run,
-    create_diagnosis_run,
-    get_diagnosis_findings,
-    get_diagnosis_run,
-    insert_diagnosis_findings,
 )
 from database.seed import init_db
 from database.session import create_session, delete_session, get_session

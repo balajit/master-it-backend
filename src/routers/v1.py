@@ -6,13 +6,13 @@ import asyncio
 import logging
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Union
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response
+from learning_platform.agents.curator import CuratorAgent
 
 from auth import get_current_user
-from learning_platform.agents.curator import CuratorAgent
 from database import (
     get_all_user_progress,
     get_course,
@@ -112,10 +112,10 @@ async def _resolve_unit_id_from_quiz(quiz_id: uuid.UUID) -> int | None:
 # ── Courses ─────────────────────────────────────────────────────────────────
 
 
-@router.get("/courses", response_model=List[Course])
+@router.get("/courses", response_model=list[Course])
 async def list_courses_v1(
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[Course]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[Course]:
     courses = await list_courses()
     return [Course(**c) for c in courses]
 
@@ -123,7 +123,7 @@ async def list_courses_v1(
 @router.get("/courses/{course_id}", response_model=Course)
 async def get_course_v1(
     course_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> Course:
     course = await get_course(course_id)
     if not course:
@@ -137,7 +137,7 @@ async def get_course_v1(
 @router.get("/units/{unit_id}", response_model=UnitResponse)
 async def get_unit_v1(
     unit_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UnitResponse:
     result = await get_unit_details(unit_id=unit_id, user_id=user["id"])
     if not result:
@@ -151,7 +151,7 @@ async def get_unit_v1(
 @router.get("/lessons/{lesson_id}", response_model=LessonResponse)
 async def get_lesson_v1(
     lesson_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> LessonResponse:
     lesson = await get_lesson(lesson_id)
     if not lesson:
@@ -177,7 +177,7 @@ async def get_lesson_v1(
 @router.get("/practices/{practice_id}", response_model=PracticeResponse)
 async def get_practice_v1(
     practice_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> PracticeResponse:
     practice = await get_practice(practice_id)
     if not practice:
@@ -209,7 +209,7 @@ async def get_practice_v1(
 async def submit_practice_v1(
     practice_id: uuid.UUID,
     payload: PracticeSubmitRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> PracticeSubmitResponse:
     practice = await get_practice(practice_id)
     if not practice:
@@ -261,7 +261,7 @@ async def submit_practice_v1(
 @router.get("/quizzes/{quiz_id}", response_model=GoalResponse)
 async def get_quiz_v1(
     quiz_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> GoalResponse:
     quiz = await get_quiz(quiz_id)
     if not quiz:
@@ -283,7 +283,7 @@ async def get_quiz_v1(
 async def submit_quiz_v1(
     quiz_id: uuid.UUID,
     payload: QuizSubmitRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> QuizSubmitResponse:
     quiz = await get_quiz(quiz_id)
     if not quiz:
@@ -325,7 +325,7 @@ async def submit_quiz_v1(
 
 @router.get("/users/me/progress", response_model=UserProgressResponse)
 async def get_user_progress_v1(
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserProgressResponse:
     all_progress = await get_all_user_progress(user["id"])
     return UserProgressResponse(
@@ -342,7 +342,7 @@ async def get_user_progress_v1(
 async def update_lesson_progress_v1(
     lesson_id: int,
     payload: UserLessonProgressUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserLessonProgressResponse:
     lesson = await get_lesson(lesson_id)
     if not lesson:
@@ -377,7 +377,7 @@ async def update_lesson_progress_v1(
 async def update_practice_progress_v1(
     practice_id: uuid.UUID,
     payload: UserPracticeProgressUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
     practice = await get_practice(practice_id)
     if not practice:
@@ -408,7 +408,7 @@ async def update_practice_progress_v1(
 async def update_quiz_progress_v1(
     quiz_id: uuid.UUID,
     payload: UserQuizProgressUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:
     quiz = await get_quiz(quiz_id)
     if not quiz:
@@ -437,11 +437,11 @@ async def update_quiz_progress_v1(
 # ── Units listing (study page nav) ──────────────────────────────────────────
 
 
-@router.get("/courses/{course_id}/units", response_model=List[UnitSummary])
+@router.get("/courses/{course_id}/units", response_model=list[UnitSummary])
 async def list_units_v1(
     course_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[UnitSummary]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[UnitSummary]:
     units = await list_units(course_id)
     return [
         UnitSummary(
@@ -463,7 +463,7 @@ async def list_units_v1(
 @router.get("/users/me/courses/{course_id}/resume", response_model=ResumeResponse)
 async def get_resume_v1(
     course_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> ResumeResponse:
     from database.repositories.learning import get_resume_lesson
 
@@ -480,7 +480,7 @@ async def get_resume_v1(
 async def enroll_in_course_v1(
     course_id: int,
     payload: EnrollRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> EnrollResponse:
     """Enroll the authenticated user in a course.
 
@@ -505,7 +505,7 @@ async def enroll_in_course_v1(
 async def unlock_section_v1(
     section_id: int,
     payload: SectionUnlockRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> SectionUnlockResponse:
     """Manually unlock a section for a specific student.
 
@@ -552,7 +552,7 @@ async def unlock_section_v1(
 @router.post("/notes", response_model=NoteResponse, status_code=201)
 async def create_note(
     body: NoteCreate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> NoteResponse:
     from database.repositories.notes import create_note as _create_note
 
@@ -571,7 +571,7 @@ async def create_note(
 async def update_note(
     note_id: UUID,
     body: NoteUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> NoteResponse:
     from database.repositories.notes import update_note as _update_note
 
@@ -586,7 +586,7 @@ async def update_note(
 @router.delete("/notes/{note_id}", status_code=204)
 async def delete_note(
     note_id: UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     from database.repositories.notes import delete_note as _delete_note
 
@@ -601,49 +601,49 @@ async def delete_note(
         invalidate_study_page_cache(note["unit_id"])
 
 
-@router.get("/units/{unit_id}/notes", response_model=List[NoteResponse])
+@router.get("/units/{unit_id}/notes", response_model=list[NoteResponse])
 async def get_unit_notes(
     unit_id: UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[NoteResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[NoteResponse]:
     from database.repositories.notes import get_notes_for_unit
 
     notes = await get_notes_for_unit(unit_id=unit_id, user_id=user["id"])
     return [NoteResponse(**n) for n in notes]
 
 
-@router.get("/lessons/{lesson_id}/notes", response_model=List[NoteResponse])
+@router.get("/lessons/{lesson_id}/notes", response_model=list[NoteResponse])
 async def get_lesson_notes(
     lesson_id: UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[NoteResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[NoteResponse]:
     from database.repositories.notes import get_notes_for_lesson
 
     notes = await get_notes_for_lesson(lesson_id=lesson_id, user_id=user["id"])
     return [NoteResponse(**n) for n in notes]
 
 
-@router.get("/courses/{course_id}/notes", response_model=List[NoteResponse])
+@router.get("/courses/{course_id}/notes", response_model=list[NoteResponse])
 async def get_course_notes(
     course_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[NoteResponse]:
-    from database.repositories.notes import get_notes_by_course
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[NoteResponse]:
     from database.repositories.learning import (
-        list_units,
-        list_sections,
         list_lessons_for_sections,
+        list_sections,
+        list_units,
     )
+    from database.repositories.notes import get_notes_by_course
 
     # Resolve all unit_ids and lesson_ids for this course
     units = await list_units(course_id)
-    unit_ids: List[int] = [u["id"] for u in units]
-    section_ids: List[int] = []
+    unit_ids: list[int] = [u["id"] for u in units]
+    section_ids: list[int] = []
     for uid in unit_ids:
         secs = await list_sections(uid)
         section_ids.extend(s["id"] for s in secs)
     all_lessons = await list_lessons_for_sections(section_ids)
-    lesson_ids: List[int] = [lesson["id"] for lesson in all_lessons]
+    lesson_ids: list[int] = [lesson["id"] for lesson in all_lessons]
 
     notes = await get_notes_by_course(
         course_id=course_id,
@@ -660,7 +660,7 @@ async def get_course_notes(
 @router.post("/flashcards", response_model=FlashcardResponse, status_code=201)
 async def create_flashcard(
     body: FlashcardCreate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> FlashcardResponse:
     from database.repositories.flashcards import create_flashcard as _create_flashcard
 
@@ -682,14 +682,14 @@ async def create_flashcard(
 
 @router.post(
     "/flashcards/generate",
-    response_model=Union[List[FlashcardResponse], FlashcardRequestResponse],
+    response_model=Union[list[FlashcardResponse], FlashcardRequestResponse],
     status_code=201,
 )
 async def generate_flashcards_endpoint(
     body: FlashcardGenerateRequest,
     response: Response,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> Union[List[FlashcardResponse], FlashcardRequestResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[FlashcardResponse] | FlashcardRequestResponse:
     if body.scope == "lesson":
         result = await _generate_lesson_flashcards(
             lesson_id=body.target_id,
@@ -715,7 +715,7 @@ async def _generate_lesson_flashcards(
     lesson_id: UUID,
     card_scope: str,
     user_id: int,
-) -> Union[List[FlashcardResponse], FlashcardRequestResponse]:
+) -> list[FlashcardResponse] | FlashcardRequestResponse:
     """Generate flashcards for a lesson via the Curator agent.
 
     The (long-running) LLM call is guarded by a row in
@@ -733,6 +733,8 @@ async def _generate_lesson_flashcards(
     """
     from database.repositories.flashcard_requests import (
         complete_flashcards_request as _complete_flashcards_request,
+    )
+    from database.repositories.flashcard_requests import (
         create_flashcards_request as _create_flashcards_request,
     )
     from database.repositories.flashcards import (
@@ -745,7 +747,7 @@ async def _generate_lesson_flashcards(
     if not created:
         return FlashcardRequestResponse(**request)
 
-    owner_id: Optional[int] = user_id if card_scope == "user" else None
+    owner_id: int | None = user_id if card_scope == "user" else None
     try:
         generator = FlashCardGenerator(lesson_id=lesson_id, curator=CuratorAgent())
         seeds = await generator.generate()
@@ -776,7 +778,7 @@ async def _generate_lesson_flashcards(
 async def update_flashcard(
     card_id: UUID,
     body: FlashcardUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> FlashcardResponse:
     from database.repositories.flashcards import update_flashcard as _update_flashcard
 
@@ -798,10 +800,12 @@ async def update_flashcard(
 @router.delete("/flashcards/{card_id}", status_code=204)
 async def delete_flashcard(
     card_id: UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     from database.repositories.flashcards import (
         delete_flashcard as _delete_flashcard,
+    )
+    from database.repositories.flashcards import (
         get_flashcard_by_id,
     )
 
@@ -815,33 +819,33 @@ async def delete_flashcard(
         invalidate_study_page_cache(card["unit_id"])
 
 
-@router.get("/units/{unit_id}/flashcards", response_model=List[FlashcardResponse])
+@router.get("/units/{unit_id}/flashcards", response_model=list[FlashcardResponse])
 async def get_unit_flashcards(
     unit_id: UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[FlashcardResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[FlashcardResponse]:
     from database.repositories.flashcards import get_flashcards_for_unit
 
     cards = await get_flashcards_for_unit(unit_id=unit_id, user_id=user["id"])
     return [FlashcardResponse(**c) for c in cards]
 
 
-@router.get("/lessons/{lesson_id}/flashcards", response_model=List[FlashcardResponse])
+@router.get("/lessons/{lesson_id}/flashcards", response_model=list[FlashcardResponse])
 async def get_lesson_flashcards(
     lesson_id: UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[FlashcardResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[FlashcardResponse]:
     from database.repositories.flashcards import get_flashcards_for_lesson
 
     cards = await get_flashcards_for_lesson(lesson_id=lesson_id, user_id=user["id"])
     return [FlashcardResponse(**c) for c in cards]
 
 
-@router.get("/courses/{course_id}/flashcards", response_model=List[FlashcardResponse])
+@router.get("/courses/{course_id}/flashcards", response_model=list[FlashcardResponse])
 async def get_course_flashcards(
     course_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[FlashcardResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[FlashcardResponse]:
     from database.repositories.flashcards import get_flashcards_for_course
 
     cards = await get_flashcards_for_course(course_id=course_id, user_id=user["id"])

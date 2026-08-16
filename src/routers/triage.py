@@ -8,11 +8,11 @@ from auth import get_current_user
 from schemas import (
     CancelDeleteActionRequest,
     CancelDeleteActionResponse,
-    DiagnosisRunRead,
     DeleteDocumentProcessRunsRequest,
     DeleteDocumentProcessRunsResponse,
     DiagnosisFindingRead,
     DiagnosisRequest,
+    DiagnosisRunRead,
     RollbackDeleteActionRequest,
     RollbackDeleteActionResponse,
 )

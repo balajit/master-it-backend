@@ -9,8 +9,6 @@ Optimizations applied:
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional
-
 from cache import TTLCache
 from database.repositories.flashcards import (
     has_flashcards_for_lessons,
@@ -86,7 +84,7 @@ def format_duration(minutes: int) -> str:
 # ── Main entry point ──────────────────────────────────────────────────────
 
 
-async def get_unit_details(unit_id: int, user_id: int) -> Optional[UnitResponse]:
+async def get_unit_details(unit_id: int, user_id: int) -> UnitResponse | None:
     """Return the complete study page for a unit, including user progress.
 
     Uses 12 queries total regardless of data size, and caches the result
@@ -117,14 +115,14 @@ async def get_unit_details(unit_id: int, user_id: int) -> Optional[UnitResponse]
     return result
 
 
-async def _build_study_page(unit_id: int, user_id: int) -> Optional[UnitResponse]:
+async def _build_study_page(unit_id: int, user_id: int) -> UnitResponse | None:
     """Core assembly logic — runs only on cache miss."""
     unit = await get_unit(unit_id)
     if not unit:
         return None
 
     sections_data = await list_sections(unit_id)
-    section_ids: List[int] = [s["id"] for s in sections_data]
+    section_ids: list[int] = [s["id"] for s in sections_data]
 
     # Batch fetch all content for this unit's sections
     all_lessons = await list_lessons_for_sections(section_ids)
@@ -132,53 +130,53 @@ async def _build_study_page(unit_id: int, user_id: int) -> Optional[UnitResponse
     all_quizzes = await list_quizzes_for_sections(section_ids)
 
     # Batch fetch all user progress for this unit
-    lesson_ids: List[int] = [lesson["id"] for lesson in all_lessons]
-    practice_ids: List[int] = [p["id"] for p in all_practices]
-    quiz_ids: List[int] = [q["id"] for q in all_quizzes]
+    lesson_ids: list[int] = [lesson["id"] for lesson in all_lessons]
+    practice_ids: list[int] = [p["id"] for p in all_practices]
+    quiz_ids: list[int] = [q["id"] for q in all_quizzes]
 
-    lesson_progress: Dict[int, Dict] = await get_lesson_progress_for_user(
+    lesson_progress: dict[int, dict] = await get_lesson_progress_for_user(
         user_id, lesson_ids
     )
-    practice_progress: Dict[int, Dict] = await get_practice_progress_for_user(
+    practice_progress: dict[int, dict] = await get_practice_progress_for_user(
         user_id, practice_ids
     )
-    quiz_progress: Dict[int, Dict] = await get_quiz_progress_for_user(user_id, quiz_ids)
+    quiz_progress: dict[int, dict] = await get_quiz_progress_for_user(user_id, quiz_ids)
 
     # Batch fetch notes/flashcard existence flags (4 queries)
     unit_has_notes: bool = await has_notes_for_unit(unit_id, user_id)
     unit_has_flashcards: bool = await has_flashcards_for_unit(unit_id, user_id)
-    lesson_notes_map: Dict[int, bool] = await has_notes_for_lessons(lesson_ids, user_id)
-    lesson_flashcards_map: Dict[int, bool] = await has_flashcards_for_lessons(
+    lesson_notes_map: dict[int, bool] = await has_notes_for_lessons(lesson_ids, user_id)
+    lesson_flashcards_map: dict[int, bool] = await has_flashcards_for_lessons(
         lesson_ids, user_id
     )
 
     # Pre-build section → items indexes (avoids O(S × L) set construction)
-    lessons_by_section: Dict[int, List[Dict]] = {}
+    lessons_by_section: dict[int, list[dict]] = {}
     for lesson in all_lessons:
         lessons_by_section.setdefault(lesson["section_id"], []).append(lesson)
 
-    practices_by_section: Dict[int, List[Dict]] = {}
+    practices_by_section: dict[int, list[dict]] = {}
     for practice in all_practices:
         practices_by_section.setdefault(practice["section_id"], []).append(practice)
 
-    quizzes_by_section: Dict[int, List[Dict]] = {}
+    quizzes_by_section: dict[int, list[dict]] = {}
     for quiz in all_quizzes:
         quizzes_by_section.setdefault(quiz["section_id"], []).append(quiz)
 
     # Pre-compute per-section ID sets for O(1) membership tests
-    lesson_ids_by_section: Dict[int, set[int]] = {
+    lesson_ids_by_section: dict[int, set[int]] = {
         sid: {item["id"] for item in items} for sid, items in lessons_by_section.items()
     }
-    practice_ids_by_section: Dict[int, set[int]] = {
+    practice_ids_by_section: dict[int, set[int]] = {
         sid: {item["id"] for item in items}
         for sid, items in practices_by_section.items()
     }
-    quiz_ids_by_section: Dict[int, set[int]] = {
+    quiz_ids_by_section: dict[int, set[int]] = {
         sid: {item["id"] for item in items} for sid, items in quizzes_by_section.items()
     }
 
     # Assemble sections — single-pass: collect progress counts while building
-    sections: List[SectionResponse] = []
+    sections: list[SectionResponse] = []
     # Running totals for stats (avoids second pass through all items)
     total_items: int = 0
     mastered_count: int = 0
@@ -243,7 +241,7 @@ async def _build_study_page(unit_id: int, user_id: int) -> Optional[UnitResponse
         )
 
     # Build progress squares — sections are already ordered, so no sort needed
-    squares: List[ProgressSquareResponse] = _progress_squares_ordered(sections)
+    squares: list[ProgressSquareResponse] = _progress_squares_ordered(sections)
 
     mastered_pct: float = (
         round(mastered_count / total_items * 100, 2) if total_items > 0 else 0.0
@@ -279,8 +277,8 @@ async def _build_study_page(unit_id: int, user_id: int) -> Optional[UnitResponse
 
 
 def _progress_squares_ordered(
-    sections: List[SectionResponse],
-) -> List[ProgressSquareResponse]:
+    sections: list[SectionResponse],
+) -> list[ProgressSquareResponse]:
     """Build progress squares.  Sections and items are already in display
     order, so we skip the O(n log n) sort that ``progress_squares()`` does.
     """

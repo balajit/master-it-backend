@@ -3,7 +3,6 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import HTTPException
-
 from learning_platform.agentic_ops import AgenticOpsSettings
 from learning_platform.agentic_ops.mcp.client import McpActionClient, McpClientError
 

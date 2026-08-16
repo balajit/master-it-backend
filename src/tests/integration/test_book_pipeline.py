@@ -339,12 +339,6 @@ class TestKeywordDetection:
 @pytest.mark.asyncio
 async def test_book_repository_save_and_reload() -> None:
     """Save a CanonicalBook and reload it — verify full round-trip."""
-    from sqlalchemy.ext.asyncio import (
-        AsyncSession,
-        async_sessionmaker,
-        create_async_engine,
-    )
-
     from learning_platform.infrastructure.persistence.models.base import Base
     from learning_platform.infrastructure.persistence.models.book import (  # noqa: F401 — registers ORM
         BookChapterRow,
@@ -365,6 +359,11 @@ async def test_book_repository_save_and_reload() -> None:
         QuestionItem,
         QuestionStatement,
         TextItem,
+    )
+    from sqlalchemy.ext.asyncio import (
+        AsyncSession,
+        async_sessionmaker,
+        create_async_engine,
     )
 
     doc_id = uuid4()
@@ -582,7 +581,8 @@ class TestStudyPlanAPI:
             ]
             mock_lp_uuid.return_value = uuid4()
 
-            from schemas import Chapter, Lesson, Page, TextItem as SchemaTextItem
+            from schemas import Chapter, Lesson, Page
+            from schemas import TextItem as SchemaTextItem
 
             mock_fetch.return_value = [
                 Chapter(

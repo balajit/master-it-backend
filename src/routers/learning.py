@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from typing import Any, Dict, List
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -108,7 +108,7 @@ async def _resolve_unit_id_for_item(
 async def create_unit_endpoint(
     course_id: int,
     payload: UnitCreate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UnitCrudResponse:
     course = await get_course(course_id)
     if not course:
@@ -130,11 +130,11 @@ async def create_unit_endpoint(
     return UnitCrudResponse(**unit)
 
 
-@router.get("/courses/{course_id}/units", response_model=List[UnitCrudResponse])
+@router.get("/courses/{course_id}/units", response_model=list[UnitCrudResponse])
 async def list_units_endpoint(
     course_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[UnitCrudResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[UnitCrudResponse]:
     course = await get_course(course_id)
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
@@ -145,7 +145,7 @@ async def list_units_endpoint(
 @router.get("/units/{unit_id}", response_model=UnitCrudResponse)
 async def get_unit_endpoint(
     unit_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UnitCrudResponse:
     unit = await get_unit(unit_id)
     if not unit:
@@ -157,7 +157,7 @@ async def get_unit_endpoint(
 async def update_unit_endpoint(
     unit_id: int,
     payload: UnitUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UnitCrudResponse:
     updated = await update_unit(
         unit_id,
@@ -176,7 +176,7 @@ async def update_unit_endpoint(
 @router.delete("/units/{unit_id}", status_code=204)
 async def delete_unit_endpoint(
     unit_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     deleted = await delete_unit(unit_id)
     if not deleted:
@@ -194,7 +194,7 @@ async def delete_unit_endpoint(
 async def create_section_endpoint(
     unit_id: int,
     payload: SectionCreate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> SectionCrudResponse:
     unit = await get_unit(unit_id)
     if not unit:
@@ -216,11 +216,11 @@ async def create_section_endpoint(
     return SectionCrudResponse(**section)
 
 
-@router.get("/units/{unit_id}/sections", response_model=List[SectionCrudResponse])
+@router.get("/units/{unit_id}/sections", response_model=list[SectionCrudResponse])
 async def list_sections_endpoint(
     unit_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[SectionCrudResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[SectionCrudResponse]:
     unit = await get_unit(unit_id)
     if not unit:
         raise HTTPException(status_code=404, detail="Unit not found")
@@ -231,7 +231,7 @@ async def list_sections_endpoint(
 @router.get("/sections/{section_id}", response_model=SectionDetailResponse)
 async def get_section_endpoint(
     section_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> SectionDetailResponse:
     section = await get_section(section_id)
     if not section:
@@ -257,7 +257,7 @@ async def get_section_endpoint(
 async def update_section_endpoint(
     section_id: int,
     payload: SectionUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> SectionCrudResponse:
     updated = await update_section(
         section_id,
@@ -276,7 +276,7 @@ async def update_section_endpoint(
 @router.delete("/sections/{section_id}", status_code=204)
 async def delete_section_endpoint(
     section_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     section = await get_section(section_id)
     if not section:
@@ -298,7 +298,7 @@ async def delete_section_endpoint(
 async def create_lesson_endpoint(
     section_id: int,
     payload: LessonCreate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> LessonCrudResponse:
     section = await get_section(section_id)
     if not section:
@@ -322,11 +322,11 @@ async def create_lesson_endpoint(
     return LessonCrudResponse(**lesson)
 
 
-@router.get("/sections/{section_id}/lessons", response_model=List[LessonCrudResponse])
+@router.get("/sections/{section_id}/lessons", response_model=list[LessonCrudResponse])
 async def list_lessons_endpoint(
     section_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[LessonCrudResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[LessonCrudResponse]:
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
@@ -337,7 +337,7 @@ async def list_lessons_endpoint(
 @router.get("/lessons/{lesson_id}", response_model=LessonCrudResponse)
 async def get_lesson_endpoint(
     lesson_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> LessonCrudResponse:
     lesson = await get_lesson(lesson_id)
     if not lesson:
@@ -349,7 +349,7 @@ async def get_lesson_endpoint(
 async def update_lesson_endpoint(
     lesson_id: int,
     payload: LessonUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> LessonCrudResponse:
     updated = await update_lesson(
         lesson_id,
@@ -368,7 +368,7 @@ async def update_lesson_endpoint(
 @router.delete("/lessons/{lesson_id}", status_code=204)
 async def delete_lesson_endpoint(
     lesson_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     unit_id = await _resolve_unit_id_for_item(lesson_id=lesson_id)
     deleted = await delete_lesson(lesson_id)
@@ -389,7 +389,7 @@ async def delete_lesson_endpoint(
 async def create_practice_endpoint(
     section_id: int,
     payload: PracticeCreate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> PracticeCrudResponse:
     section = await get_section(section_id)
     if not section:
@@ -417,12 +417,12 @@ async def create_practice_endpoint(
 
 
 @router.get(
-    "/sections/{section_id}/practices", response_model=List[PracticeCrudResponse]
+    "/sections/{section_id}/practices", response_model=list[PracticeCrudResponse]
 )
 async def list_practices_endpoint(
     section_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[PracticeCrudResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[PracticeCrudResponse]:
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
@@ -433,7 +433,7 @@ async def list_practices_endpoint(
 @router.get("/practices/{practice_id}", response_model=PracticeCrudResponse)
 async def get_practice_endpoint(
     practice_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> PracticeCrudResponse:
     practice = await get_practice(practice_id)
     if not practice:
@@ -445,7 +445,7 @@ async def get_practice_endpoint(
 async def update_practice_endpoint(
     practice_id: uuid.UUID,
     payload: PracticeUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> PracticeCrudResponse:
     updated = await update_practice(
         practice_id,
@@ -464,7 +464,7 @@ async def update_practice_endpoint(
 @router.delete("/practices/{practice_id}", status_code=204)
 async def delete_practice_endpoint(
     practice_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     unit_id = await _resolve_unit_id_for_item(practice_id=practice_id)
     deleted = await delete_practice(practice_id)
@@ -483,7 +483,7 @@ async def delete_practice_endpoint(
 async def create_quiz_endpoint(
     section_id: int,
     payload: QuizCreate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> QuizCrudResponse:
     section = await get_section(section_id)
     if not section:
@@ -504,11 +504,11 @@ async def create_quiz_endpoint(
     return QuizCrudResponse(**quiz)
 
 
-@router.get("/sections/{section_id}/quizzes", response_model=List[QuizCrudResponse])
+@router.get("/sections/{section_id}/quizzes", response_model=list[QuizCrudResponse])
 async def list_quizzes_endpoint(
     section_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[QuizCrudResponse]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[QuizCrudResponse]:
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
@@ -519,7 +519,7 @@ async def list_quizzes_endpoint(
 @router.get("/quizzes/{quiz_id}", response_model=QuizCrudResponse)
 async def get_quiz_endpoint(
     quiz_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> QuizCrudResponse:
     quiz = await get_quiz(quiz_id)
     if not quiz:
@@ -531,7 +531,7 @@ async def get_quiz_endpoint(
 async def update_quiz_endpoint(
     quiz_id: uuid.UUID,
     payload: QuizUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> QuizCrudResponse:
     updated = await update_quiz(
         quiz_id,
@@ -547,7 +547,7 @@ async def update_quiz_endpoint(
 @router.delete("/quizzes/{quiz_id}", status_code=204)
 async def delete_quiz_endpoint(
     quiz_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     unit_id = await _resolve_unit_id_for_item(quiz_id=quiz_id)
     deleted = await delete_quiz(quiz_id)
@@ -567,7 +567,7 @@ async def delete_quiz_endpoint(
 async def get_user_lesson_progress_endpoint(
     user_id: int,
     lesson_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserLessonProgressResponse:
     progress = await get_user_lesson_progress(user_id, lesson_id)
     if not progress:
@@ -583,7 +583,7 @@ async def upsert_user_lesson_progress_endpoint(
     user_id: int,
     lesson_id: int,
     payload: UserLessonProgressUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserLessonProgressResponse:
     await upsert_user_lesson_progress(
         user_id=user_id,
@@ -608,7 +608,7 @@ async def upsert_user_lesson_progress_endpoint(
 async def get_user_practice_progress_endpoint(
     user_id: int,
     practice_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
     progress = await get_user_practice_progress(user_id, practice_id)
     if not progress:
@@ -624,7 +624,7 @@ async def upsert_user_practice_progress_endpoint(
     user_id: int,
     practice_id: uuid.UUID,
     payload: UserPracticeProgressUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
     await upsert_user_practice_progress(
         user_id=user_id,
@@ -650,7 +650,7 @@ async def upsert_user_practice_progress_endpoint(
 async def get_user_quiz_progress_endpoint(
     user_id: int,
     quiz_id: uuid.UUID,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:
     progress = await get_user_quiz_progress(user_id, quiz_id)
     if not progress:
@@ -666,7 +666,7 @@ async def upsert_user_quiz_progress_endpoint(
     user_id: int,
     quiz_id: uuid.UUID,
     payload: UserQuizProgressUpdate,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:
     await upsert_user_quiz_progress(
         user_id=user_id,

@@ -16,7 +16,6 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
-
 # Add LP src to path
 _lp_src = str(Path(__file__).resolve().parents[3] / "learning_platform" / "src")
 if _lp_src not in sys.path:
@@ -31,8 +30,8 @@ from learning_platform.stages.flashcard_generator.generator import (  # noqa: E4
     FlashcardSeed,
     _seeds_from_pipeline_result,
 )
-from services.flashcard_generator import FlashCardGenerator  # noqa: E402
 
+from services.flashcard_generator import FlashCardGenerator  # noqa: E402
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 

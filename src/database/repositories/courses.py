@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, delete
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.base import engine
@@ -61,9 +61,9 @@ async def create_course(
         return course.id
 
 
-async def get_course(course_id: int) -> Optional[Dict[str, Any]]:
+async def get_course(course_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
-        course: Optional[CourseModel] = (
+        course: CourseModel | None = (
             (
                 await session.execute(
                     select(CourseModel).where(CourseModel.id == course_id)
@@ -87,9 +87,9 @@ async def get_course(course_id: int) -> Optional[Dict[str, Any]]:
         }
 
 
-async def list_courses() -> List[Dict[str, Any]]:
+async def list_courses() -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
-        courses: List[CourseModel] = (
+        courses: list[CourseModel] = (
             (
                 await session.execute(
                     select(CourseModel).order_by(CourseModel.created_at.desc())

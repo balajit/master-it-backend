@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from sqlalchemy import select, insert, delete
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.base import engine
@@ -33,7 +33,7 @@ async def create_local_user(
         session.add(user)
         await session.flush()
 
-        student_role: Optional[RoleModel] = (
+        student_role: RoleModel | None = (
             (
                 await session.execute(
                     select(RoleModel).where(RoleModel.name == "Student")
@@ -51,7 +51,7 @@ async def create_local_user(
         return user.id
 
 
-async def get_user_roles(user_id: int) -> List[str]:
+async def get_user_roles(user_id: int) -> list[str]:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(RoleModel.name)
@@ -61,7 +61,7 @@ async def get_user_roles(user_id: int) -> List[str]:
         return [row[0] for row in result.fetchall()]
 
 
-async def get_user_roles_with_permissions(user_id: int) -> List[Dict[str, Any]]:
+async def get_user_roles_with_permissions(user_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         roles_rows = (
             await session.execute(
@@ -71,7 +71,7 @@ async def get_user_roles_with_permissions(user_id: int) -> List[Dict[str, Any]]:
             )
         ).fetchall()
 
-        result: List[Dict[str, Any]] = []
+        result: list[dict[str, Any]] = []
         for role_id, role_name in roles_rows:
             perms_rows = (
                 await session.execute(
@@ -97,7 +97,7 @@ async def assign_role(user_id: int, role_name: str) -> None:
     if role_name == "SuperUser":
         raise ValueError("SuperUser role cannot be assigned through the API")
     async with AsyncSession(engine) as session:
-        role: Optional[RoleModel] = (
+        role: RoleModel | None = (
             (
                 await session.execute(
                     select(RoleModel).where(RoleModel.name == role_name)
@@ -116,7 +116,7 @@ async def assign_role(user_id: int, role_name: str) -> None:
 
 async def remove_role(user_id: int, role_name: str) -> None:
     async with AsyncSession(engine) as session:
-        role: Optional[RoleModel] = (
+        role: RoleModel | None = (
             (
                 await session.execute(
                     select(RoleModel).where(RoleModel.name == role_name)
@@ -135,7 +135,7 @@ async def remove_role(user_id: int, role_name: str) -> None:
             await session.commit()
 
 
-async def get_user_permissions(user_id: int) -> List[str]:
+async def get_user_permissions(user_id: int) -> list[str]:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(PermissionModel.name)
@@ -151,16 +151,16 @@ async def get_user_permissions(user_id: int) -> List[str]:
 
 
 async def has_permission(user_id: int, permission_name: str) -> bool:
-    perms: List[str] = await get_user_permissions(user_id)
+    perms: list[str] = await get_user_permissions(user_id)
     return "*" in perms or permission_name in perms
 
 
-async def get_user_permissions_display(user_id: int) -> List[str]:
-    perms: List[str] = await get_user_permissions(user_id)
+async def get_user_permissions_display(user_id: int) -> list[str]:
+    perms: list[str] = await get_user_permissions(user_id)
     return [p for p in perms if p != "*"]
 
 
-async def get_all_permissions() -> List[Dict[str, Any]]:
+async def get_all_permissions() -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         perms = (
             (
@@ -174,11 +174,11 @@ async def get_all_permissions() -> List[Dict[str, Any]]:
         return [{"id": p.id, "name": p.name} for p in perms]
 
 
-async def get_roles_with_permissions() -> List[Dict[str, Any]]:
+async def get_roles_with_permissions() -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         roles = (await session.execute(select(RoleModel))).scalars().all()
 
-        result: List[Dict[str, Any]] = []
+        result: list[dict[str, Any]] = []
         for role in roles:
             perms_rows = (
                 await session.execute(
@@ -200,9 +200,9 @@ async def get_roles_with_permissions() -> List[Dict[str, Any]]:
         return result
 
 
-async def get_user_by_email(email: str) -> Optional[Dict[str, Any]]:
+async def get_user_by_email(email: str) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
-        user: Optional[UserModel] = (
+        user: UserModel | None = (
             (await session.execute(select(UserModel).where(UserModel.email == email)))
             .scalars()
             .first()
@@ -222,7 +222,7 @@ async def get_user_by_email(email: str) -> Optional[Dict[str, Any]]:
 
 async def upsert_user(google_id: str, email: str, name: str, picture_url: str) -> int:
     async with AsyncSession(engine, expire_on_commit=False) as session:
-        user: Optional[UserModel] = (
+        user: UserModel | None = (
             (
                 await session.execute(
                     select(UserModel).where(UserModel.google_id == google_id)
@@ -238,7 +238,7 @@ async def upsert_user(google_id: str, email: str, name: str, picture_url: str) -
             await session.commit()
             return user.id
 
-        email_user: Optional[UserModel] = (
+        email_user: UserModel | None = (
             (await session.execute(select(UserModel).where(UserModel.email == email)))
             .scalars()
             .first()
@@ -256,7 +256,7 @@ async def upsert_user(google_id: str, email: str, name: str, picture_url: str) -
         session.add(new_user)
         await session.flush()
 
-        student_role: Optional[RoleModel] = (
+        student_role: RoleModel | None = (
             (
                 await session.execute(
                     select(RoleModel).where(RoleModel.name == "Student")
@@ -296,16 +296,16 @@ async def create_permission(name: str) -> int:
         return perm.id
 
 
-async def list_users() -> List[Dict[str, Any]]:
+async def list_users() -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
-        users: List[UserModel] = (
+        users: list[UserModel] = (
             (await session.execute(select(UserModel).order_by(UserModel.id)))
             .scalars()
             .all()
         )
-        result: List[Dict[str, Any]] = []
+        result: list[dict[str, Any]] = []
         for user in users:
-            roles: List[str] = await get_user_roles(user.id)
+            roles: list[str] = await get_user_roles(user.id)
             result.append(
                 {
                     "id": user.id,

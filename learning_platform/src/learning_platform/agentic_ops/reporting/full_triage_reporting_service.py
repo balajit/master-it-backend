@@ -6,19 +6,24 @@ import networkx as nx
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from learning_platform.agentic_ops.mcp_server.mcp_reporting_model import (
+from learning_platform.agentic_ops.reporting.mcp_reporting_model import (
     DataRow,
     TableData,
     TraversalConfig,
     TraversalSuccessResponse,
 )
-from learning_platform.agentic_ops.mcp_server.sql_metadata_gen import SQLMetadataManager
 
 
 class FullTreeTriageReportingService:
-
     def __init__(self):
         # 👈 No session saved to self! Reusable server instance.
+        # Lazy import: SQLMetadataManager lives in mcp_server; importing it at
+        # module load would pull in mcp_server/__init__ → reporting_server,
+        # which imports reporting.graph_reporting_service (circular).
+        from learning_platform.agentic_ops.mcp_server.sql_metadata_gen import (
+            SQLMetadataManager,
+        )
+
         self.metadata_manager = SQLMetadataManager()
         self.graph: Optional[nx.DiGraph] = None
 
@@ -41,24 +46,18 @@ class FullTreeTriageReportingService:
         run_config = config or TraversalConfig()
 
         if not self.graph.has_node(start_table):
-            raise ValueError(
-                f"Table '{start_table}' does not exist in the metadata graph."
-            )
+            raise ValueError(f"Table '{start_table}' does not exist in the metadata graph.")
 
         print(
             f"🚀 [PARALLEL] Initiating concurrent bidirectional tree crawl from '{start_table}'..."
         )
 
-        upstream_task = self._sweep_direction(
-            session, start_table, start_ids, "up", run_config
-        )
+        upstream_task = self._sweep_direction(session, start_table, start_ids, "up", run_config)
         downstream_task = self._sweep_direction(
             session, start_table, start_ids, "down", run_config
         )
 
-        upstream_records, downstream_records = await asyncio.gather(
-            upstream_task, downstream_task
-        )
+        upstream_records, downstream_records = await asyncio.gather(upstream_task, downstream_task)
 
         print("✅ [PARALLEL] Bidirectional sweep completed successfully.")
 
@@ -128,26 +127,18 @@ class FullTreeTriageReportingService:
                 )
                 next_vals = []
             else:
-                print(
-                    f"🔍 [ASYNC {direction.upper()} - Depth {depth}] Querying '{current_table}'"
-                )
+                print(f"🔍 [ASYNC {direction.upper()} - Depth {depth}] Querying '{current_table}'")
                 table_model = await self._execute_dynamic_query_to_model(
                     session, current_table, filter_column, filter_values
                 )
                 collected_tree_data[current_table] = table_model
-                next_vals = (
-                    "extracted"
-                    if table_model.trace_status == "populated"
-                    else []
-                )
+                next_vals = "extracted" if table_model.trace_status == "populated" else []
 
             if direction == "down":
                 neighbors = list(self.graph.successors(current_table))
                 for neighbor in neighbors:
                     if neighbor not in visited_nodes:
-                        edge_data = self.graph.get_edge_data(
-                            current_table, neighbor
-                        )
+                        edge_data = self.graph.get_edge_data(current_table, neighbor)
                         if next_vals == "extracted":
                             current_model = collected_tree_data[current_table]
                             child_vals = list(
@@ -155,8 +146,7 @@ class FullTreeTriageReportingService:
                                     [
                                         row.get(edge_data["parent_pk"])
                                         for row in current_model.data
-                                        if row.get(edge_data["parent_pk"])
-                                        is not None
+                                        if row.get(edge_data["parent_pk"]) is not None
                                     ]
                                 )
                             )
@@ -174,9 +164,7 @@ class FullTreeTriageReportingService:
                 neighbors = list(self.graph.predecessors(current_table))
                 for neighbor in neighbors:
                     if neighbor not in visited_nodes:
-                        edge_data = self.graph.get_edge_data(
-                            neighbor, current_table
-                        )
+                        edge_data = self.graph.get_edge_data(neighbor, current_table)
                         if next_vals == "extracted":
                             current_model = collected_tree_data[current_table]
                             parent_vals = list(
@@ -184,8 +172,7 @@ class FullTreeTriageReportingService:
                                     [
                                         row.get(edge_data["child_fk"])
                                         for row in current_model.data
-                                        if row.get(edge_data["child_fk"])
-                                        is not None
+                                        if row.get(edge_data["child_fk"]) is not None
                                     ]
                                 )
                             )
@@ -209,9 +196,7 @@ class FullTreeTriageReportingService:
         _ident_re = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
         if not _ident_re.match(table) or not _ident_re.match(col):
             raise ValueError(f"Invalid identifier: table={table!r} col={col!r}")
-        safe_vals = [
-            str(v) if not isinstance(v, (str, int, float)) else v for v in vals
-        ]
+        safe_vals = [str(v) if not isinstance(v, (str, int, float)) else v for v in vals]
         bind_names = [f"val_{idx}" for idx in range(len(safe_vals))]
         placeholders = ", ".join([f":{name}" for name in bind_names])
         # Quote identifiers
@@ -234,9 +219,7 @@ class FullTreeTriageReportingService:
                     labels=columns,
                 )
 
-            rows_collection = [
-                DataRow(row_data=dict(zip(columns, row))) for row in raw_rows
-            ]
+            rows_collection = [DataRow(row_data=dict(zip(columns, row))) for row in raw_rows]
 
             return TableData(
                 name=table,

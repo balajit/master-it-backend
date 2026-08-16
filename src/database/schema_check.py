@@ -9,15 +9,15 @@ so that schema changes stay the exclusive domain of Alembic migrations.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, Set, Tuple, TypeAlias
+from typing import TypeAlias
 
 from sqlalchemy import Index as SaIndex
 from sqlalchemy import MetaData, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-ColumnMap: TypeAlias = Dict[str, Set[str]]
-IndexSig: TypeAlias = Tuple[str, bool, bool]  # (name, is_unique, has_predicate)
-IndexMap: TypeAlias = Dict[str, Set[IndexSig]]
+ColumnMap: TypeAlias = dict[str, set[str]]
+IndexSig: TypeAlias = tuple[str, bool, bool]  # (name, is_unique, has_predicate)
+IndexMap: TypeAlias = dict[str, set[IndexSig]]
 
 DEFAULT_DATABASE_URL: str = (
     "postgresql+asyncpg://postgres_user:secure_password_here"
@@ -63,7 +63,7 @@ def indexes_from_metadata(metadata: MetaData) -> IndexMap:
     """
     result: IndexMap = {}
     for table_name, table in metadata.tables.items():
-        signatures: Set[IndexSig] = {
+        signatures: set[IndexSig] = {
             (index.name, bool(index.unique), _model_has_predicate(index))
             for index in table.indexes
         }
@@ -78,8 +78,9 @@ def merged_metadata() -> MetaData:
     Builds a fresh ``MetaData`` so the application's ``Base.metadata`` is not
     mutated as a side effect of running a schema check.
     """
-    from database.base import Base
     from learning_platform.infrastructure.persistence.models import Base as LpBase
+
+    from database.base import Base
 
     merged = MetaData()
     for table_name, table in Base.metadata.tables.items():
@@ -206,8 +207,8 @@ def compare_schemas(
     extra indexes in the database (e.g. created by migrations but not declared
     on models) are tolerated and do not fail the check.
     """
-    model_tables: Set[str] = set(model_columns)
-    db_tables: Set[str] = set(db_columns)
+    model_tables: set[str] = set(model_columns)
+    db_tables: set[str] = set(db_columns)
 
     report = SchemaReport(
         missing_tables=sorted(model_tables - db_tables),

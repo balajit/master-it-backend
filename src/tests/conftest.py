@@ -15,8 +15,9 @@ from __future__ import annotations
 import asyncio
 import os
 import sys
+from collections.abc import Coroutine, Generator
 from pathlib import Path
-from typing import Any, Coroutine, Generator, TypeVar
+from typing import Any, TypeVar
 
 import pytest
 

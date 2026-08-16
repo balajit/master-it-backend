@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from sqlalchemy import select, delete, insert
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.base import engine
@@ -16,7 +16,7 @@ async def create_document(
     content_type: str,
     size_bytes: int,
     source_type: str | None = None,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     from datetime import datetime, timezone
 
     now: str = datetime.now(timezone.utc).isoformat()
@@ -51,9 +51,9 @@ async def attach_document_to_course(course_id: int, document_id: str) -> None:
         await session.commit()
 
 
-async def get_document(document_id: str) -> Optional[Dict[str, Any]]:
+async def get_document(document_id: str) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
-        doc: Optional[DocumentModel] = (
+        doc: DocumentModel | None = (
             (await session.execute(select(DocumentModel).where(DocumentModel.id == document_id)))
             .scalars()
             .first()
@@ -71,9 +71,9 @@ async def get_document(document_id: str) -> Optional[Dict[str, Any]]:
         }
 
 
-async def get_course_documents(course_id: int) -> List[Dict[str, Any]]:
+async def get_course_documents(course_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
-        docs: List[DocumentModel] = (
+        docs: list[DocumentModel] = (
             (
                 await session.execute(
                     select(DocumentModel)
@@ -114,9 +114,9 @@ async def delete_document(document_id: str) -> bool:
         return result.rowcount > 0
 
 
-async def get_documents_by_course(course_id: int) -> List[Dict[str, Any]]:
+async def get_documents_by_course(course_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
-        docs: List[DocumentModel] = (
+        docs: list[DocumentModel] = (
             (
                 await session.execute(
                     select(DocumentModel)

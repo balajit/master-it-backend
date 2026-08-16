@@ -1358,10 +1358,10 @@ class TestDocumentViews:
     def _stub_lp(self, tmp_path: Path):
         """Return a stub LearningPlatformService with a canned result."""
         from learning_platform.models.concept import ConceptMap
+        from learning_platform.models.document import CanonicalDocument
         from learning_platform.models.knowledge_graph import KnowledgeGraph
         from learning_platform.models.sequence import StudyPlan
         from learning_platform.pipeline.orchestrator import PipelineResult
-        from learning_platform.models.document import CanonicalDocument
 
         doc = CanonicalDocument(source=str(tmp_path / "x.pdf"), title="X", nodes=[])
         doc.rebuild_index()
@@ -1590,12 +1590,13 @@ class TestMappingService:
         assert config is not None
 
     def test_save_and_get_mapping_configuration(self) -> None:
+        from learning_platform.presentation.mappers.configuration import (
+            create_default_config,
+        )
+
         from services.mapping import (
             get_mapping_configuration,
             save_mapping_configuration,
-        )
-        from learning_platform.presentation.mappers.configuration import (
-            create_default_config,
         )
 
         cfg = create_default_config()
@@ -1603,13 +1604,14 @@ class TestMappingService:
         assert get_mapping_configuration("doc-1") is cfg
 
     def test_reset_mapping_configuration(self) -> None:
+        from learning_platform.presentation.mappers.configuration import (
+            create_default_config,
+        )
+
         from services.mapping import (
             get_mapping_configuration,
             reset_mapping_configuration,
             save_mapping_configuration,
-        )
-        from learning_platform.presentation.mappers.configuration import (
-            create_default_config,
         )
 
         cfg = create_default_config()
@@ -1619,12 +1621,13 @@ class TestMappingService:
         assert get_mapping_configuration("doc-x") is reset
 
     def test_pipeline_result_to_output(self) -> None:
-        from services.mapping import pipeline_result_to_output
         from learning_platform.models.concept import ConceptMap
         from learning_platform.models.document import CanonicalDocument
         from learning_platform.models.knowledge_graph import KnowledgeGraph
         from learning_platform.models.sequence import StudyPlan
         from learning_platform.pipeline.orchestrator import PipelineResult
+
+        from services.mapping import pipeline_result_to_output
 
         doc = CanonicalDocument(source="x", title="T", nodes=[])
         doc.rebuild_index()
@@ -1650,15 +1653,17 @@ class TestMappingService:
         assert output.quizzes == []
 
     def test_generate_study_experience_raises_when_not_cached(self) -> None:
-        from services.mapping import generate_study_experience
         from learning_platform.presentation.mappers.context import ProgressContext
+
+        from services.mapping import generate_study_experience
 
         with pytest.raises(ValueError, match="No pipeline result cached"):
             generate_study_experience("unknown-doc", ProgressContext(user_id=1, course_id=0))
 
     def test_list_cached_documents_empty(self) -> None:
-        from services.mapping import list_cached_documents
         from learning_platform.cache import pipeline_cache
+
+        from services.mapping import list_cached_documents
 
         pipeline_cache.clear()
         assert list_cached_documents() == []
@@ -1751,8 +1756,9 @@ class TestStableDocId:
         assert all(c in "0123456789abcdef" for c in result)
 
     def test_first_32_chars_is_valid_uuid(self) -> None:
-        from learning_platform.service import stable_doc_id
         from uuid import UUID
+
+        from learning_platform.service import stable_doc_id
 
         result = stable_doc_id("/some/path.pdf")
         UUID(result[:32])  # must not raise

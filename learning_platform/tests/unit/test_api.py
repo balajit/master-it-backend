@@ -308,8 +308,12 @@ class TestDocumentUpload:
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
                 resp = await client.post(
-                    "/api/documents/upload",
+                    "/lp/api/documents/upload",
                     files={"file": ("test.pdf", io.BytesIO(b"%PDF-1.4 fake"), "application/pdf")},
+                    data={
+                        "course_name": "Test Course",
+                        "course_id": "123e4567-e89b-12d3-a456-426614174000",
+                    },
                 )
 
         assert resp.status_code == 201
@@ -339,13 +343,17 @@ class TestDocumentUpload:
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
                 resp = await client.post(
-                    "/api/documents/upload",
+                    "/lp/api/documents/upload",
                     files={
                         "file": (
                             "data.bin",
                             io.BytesIO(b"\x00\x01\x02"),
                             "application/octet-stream",
                         )
+                    },
+                    data={
+                        "course_name": "Test Course",
+                        "course_id": "123e4567-e89b-12d3-a456-426614174000",
                     },
                 )
 
@@ -373,13 +381,17 @@ class TestDocumentUpload:
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
                 resp = await client.post(
-                    "/api/documents/upload",
+                    "/lp/api/documents/upload",
                     files={
                         "file": (
                             "../../etc/passwd",
                             io.BytesIO(b"x"),
                             "application/octet-stream",
                         )
+                    },
+                    data={
+                        "course_name": "Test Course",
+                        "course_id": "123e4567-e89b-12d3-a456-426614174000",
                     },
                 )
 
@@ -430,7 +442,7 @@ class TestDocumentProcess:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -479,7 +491,7 @@ class TestDocumentProcess:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 200
         mock_service.process.assert_awaited_once()
@@ -516,7 +528,7 @@ class TestDocumentProcess:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 404
         assert "not found" in resp.json()["detail"].lower()
@@ -549,7 +561,7 @@ class TestDocumentProcess:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 403
 
@@ -571,7 +583,7 @@ class TestDocumentTree:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/tree")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -599,7 +611,7 @@ class TestDocumentTree:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/tree")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 404
 
@@ -626,7 +638,7 @@ class TestDocumentTree:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/tree")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
 
         assert resp.status_code == 403
 
@@ -648,7 +660,7 @@ class TestDocumentEnrich:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.post(f"/api/documents/{doc_id}/enrich")
+            resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
         assert resp.status_code == 200
         assert resp.json()["message"] == "Document already processed (cached result)"
@@ -688,7 +700,7 @@ class TestDocumentEnrich:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/enrich")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
         assert resp.status_code == 200
         assert resp.json()["units_count"] == 1
@@ -716,7 +728,7 @@ class TestDocumentEnrich:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/enrich")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
         assert resp.status_code == 403
 
@@ -756,7 +768,7 @@ class TestDocumentEnrich:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/enrich")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/enrich")
 
         assert resp.status_code == 200
         mock_service.process.assert_awaited_once()
@@ -786,7 +798,7 @@ class TestLearningUnits:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/units")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/units")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -815,7 +827,7 @@ class TestLearningUnits:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/units")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/units")
 
         assert resp.status_code == 404
 
@@ -837,7 +849,7 @@ class TestConceptGraph:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/concepts")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -867,7 +879,7 @@ class TestConceptGraph:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/concepts")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
 
         assert resp.status_code == 404
 
@@ -889,7 +901,7 @@ class TestStudyPlan:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/study-plan")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -924,7 +936,7 @@ class TestStudyPlan:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/study-plan")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
 
         assert resp.status_code == 404
 
@@ -955,7 +967,7 @@ class TestJsonExport:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/export/json")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -975,7 +987,7 @@ class TestJsonExport:
         app.dependency_overrides[get_session] = _mock_get_session
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get(f"/api/documents/{doc_id}/export/json")
+            resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
 
         assert resp.status_code == 404
 
@@ -1003,7 +1015,7 @@ class TestJsonExport:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.get(f"/api/documents/{doc_id}/export/json")
+                resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
 
         assert resp.status_code == 403
 
@@ -1028,7 +1040,7 @@ class TestCoursesEndpoint:
         app.dependency_overrides[get_session] = _mock_session_gen
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get("/api/courses/")
+            resp = await client.get("/lp/api/courses/")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -1054,7 +1066,7 @@ class TestCoursesEndpoint:
         app.dependency_overrides[get_session] = _mock_session_gen
 
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            resp = await client.get("/api/courses/")
+            resp = await client.get("/lp/api/courses/")
 
         assert resp.status_code == 200
         data = resp.json()
@@ -1075,7 +1087,7 @@ class TestCoursesEndpoint:
             transport=ASGITransport(app=app, raise_app_exceptions=False),
             base_url="http://test",
         ) as client:
-            resp = await client.get("/api/courses/")
+            resp = await client.get("/lp/api/courses/")
 
         assert resp.status_code == 500
         data = resp.json()

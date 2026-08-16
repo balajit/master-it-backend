@@ -4,9 +4,9 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from sqlalchemy import select, delete
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -64,7 +64,7 @@ async def create_unit(
         return unit.id
 
 
-async def get_unit(unit_id: int) -> Optional[Dict[str, Any]]:
+async def get_unit(unit_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         unit = (
             (await session.execute(select(UnitModel).where(UnitModel.id == unit_id)))
@@ -76,7 +76,7 @@ async def get_unit(unit_id: int) -> Optional[Dict[str, Any]]:
         return _unit_to_dict(unit)
 
 
-async def list_units(course_id: int) -> List[Dict[str, Any]]:
+async def list_units(course_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         units = (
             (
@@ -136,7 +136,7 @@ async def delete_unit(unit_id: int) -> bool:
         return result.rowcount > 0
 
 
-def _unit_to_dict(unit: UnitModel) -> Dict[str, Any]:
+def _unit_to_dict(unit: UnitModel) -> dict[str, Any]:
     return {
         "id": unit.id,
         "course_id": unit.course_id,
@@ -181,7 +181,7 @@ async def create_section(
         return section.id
 
 
-async def get_section(section_id: int) -> Optional[Dict[str, Any]]:
+async def get_section(section_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         section = (
             (
@@ -197,7 +197,7 @@ async def get_section(section_id: int) -> Optional[Dict[str, Any]]:
         return _section_to_dict(section)
 
 
-async def list_sections(unit_id: int) -> List[Dict[str, Any]]:
+async def list_sections(unit_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         sections = (
             (
@@ -262,7 +262,7 @@ async def _delete_section_children(session: AsyncSession, section_id: int) -> No
     await session.execute(delete(QuizModel).where(QuizModel.section_id == section_id))
 
 
-def _section_to_dict(section: SectionModel) -> Dict[str, Any]:
+def _section_to_dict(section: SectionModel) -> dict[str, Any]:
     return {
         "id": section.id,
         "unit_id": section.unit_id,
@@ -283,7 +283,7 @@ async def create_lesson(
     description: str = "",
     duration_minutes: int = 0,
     display_order: int = 0,
-    plan_lesson_id: Optional[str] = None,
+    plan_lesson_id: str | None = None,
 ) -> int:
     now = _now()
     async with AsyncSession(engine) as session:
@@ -314,7 +314,7 @@ async def create_lesson(
         return lesson.id
 
 
-async def get_lesson(lesson_id: int) -> Optional[Dict[str, Any]]:
+async def get_lesson(lesson_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         lesson = (
             (
@@ -330,7 +330,7 @@ async def get_lesson(lesson_id: int) -> Optional[Dict[str, Any]]:
         return _lesson_to_dict(lesson)
 
 
-async def list_lessons(section_id: int) -> List[Dict[str, Any]]:
+async def list_lessons(section_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         lessons = (
             (
@@ -387,7 +387,7 @@ async def delete_lesson(lesson_id: int) -> bool:
         return result.rowcount > 0
 
 
-def _lesson_to_dict(lesson: LessonModel) -> Dict[str, Any]:
+def _lesson_to_dict(lesson: LessonModel) -> dict[str, Any]:
     return {
         "id": lesson.id,
         "section_id": lesson.section_id,
@@ -439,7 +439,7 @@ async def create_practice(
         return practice.id
 
 
-async def get_practice(practice_id: uuid.UUID) -> Optional[Dict[str, Any]]:
+async def get_practice(practice_id: uuid.UUID) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         practice = (
             (
@@ -455,7 +455,7 @@ async def get_practice(practice_id: uuid.UUID) -> Optional[Dict[str, Any]]:
         return _practice_to_dict(practice)
 
 
-async def list_practices(section_id: int) -> List[Dict[str, Any]]:
+async def list_practices(section_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         practices = (
             (
@@ -512,7 +512,7 @@ async def delete_practice(practice_id: uuid.UUID) -> bool:
         return result.rowcount > 0
 
 
-def _practice_to_dict(practice: PracticeModel) -> Dict[str, Any]:
+def _practice_to_dict(practice: PracticeModel) -> dict[str, Any]:
     return {
         "id": practice.id,
         "section_id": practice.section_id,
@@ -558,7 +558,7 @@ async def create_quiz(
         return quiz.id
 
 
-async def get_quiz(quiz_id: uuid.UUID) -> Optional[Dict[str, Any]]:
+async def get_quiz(quiz_id: uuid.UUID) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         quiz = (
             (await session.execute(select(QuizModel).where(QuizModel.id == quiz_id)))
@@ -570,7 +570,7 @@ async def get_quiz(quiz_id: uuid.UUID) -> Optional[Dict[str, Any]]:
         return _quiz_to_dict(quiz)
 
 
-async def list_quizzes(section_id: int) -> List[Dict[str, Any]]:
+async def list_quizzes(section_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         quizzes = (
             (
@@ -610,7 +610,7 @@ async def delete_quiz(quiz_id: uuid.UUID) -> bool:
         return result.rowcount > 0
 
 
-def _quiz_to_dict(quiz: QuizModel) -> Dict[str, Any]:
+def _quiz_to_dict(quiz: QuizModel) -> dict[str, Any]:
     return {
         "id": quiz.id,
         "section_id": quiz.section_id,
@@ -624,8 +624,8 @@ def _quiz_to_dict(quiz: QuizModel) -> Dict[str, Any]:
 
 
 async def list_lessons_for_sections(
-    section_ids: List[int],
-) -> List[Dict[str, Any]]:
+    section_ids: list[int],
+) -> list[dict[str, Any]]:
     """Return all lessons for the given section IDs in a single query."""
     if not section_ids:
         return []
@@ -645,8 +645,8 @@ async def list_lessons_for_sections(
 
 
 async def list_practices_for_sections(
-    section_ids: List[int],
-) -> List[Dict[str, Any]]:
+    section_ids: list[int],
+) -> list[dict[str, Any]]:
     """Return all practices for the given section IDs in a single query."""
     if not section_ids:
         return []
@@ -666,8 +666,8 @@ async def list_practices_for_sections(
 
 
 async def list_quizzes_for_sections(
-    section_ids: List[int],
-) -> List[Dict[str, Any]]:
+    section_ids: list[int],
+) -> list[dict[str, Any]]:
     """Return all quizzes for the given section IDs in a single query."""
     if not section_ids:
         return []
@@ -687,8 +687,8 @@ async def list_quizzes_for_sections(
 
 
 async def get_lesson_progress_for_user(
-    user_id: int, lesson_ids: List[int]
-) -> Dict[int, Dict[str, Any]]:
+    user_id: int, lesson_ids: list[int]
+) -> dict[int, dict[str, Any]]:
     """Return all lesson progress for a user, keyed by lesson_id."""
     if not lesson_ids:
         return {}
@@ -718,8 +718,8 @@ async def get_lesson_progress_for_user(
 
 
 async def get_practice_progress_for_user(
-    user_id: int, practice_ids: List[uuid.UUID]
-) -> Dict[uuid.UUID, Dict[str, Any]]:
+    user_id: int, practice_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
     """Return all practice progress for a user, keyed by practice_id."""
     if not practice_ids:
         return {}
@@ -749,8 +749,8 @@ async def get_practice_progress_for_user(
 
 
 async def get_quiz_progress_for_user(
-    user_id: int, quiz_ids: List[uuid.UUID]
-) -> Dict[uuid.UUID, Dict[str, Any]]:
+    user_id: int, quiz_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, dict[str, Any]]:
     """Return all quiz progress for a user, keyed by quiz_id."""
     if not quiz_ids:
         return {}
@@ -783,7 +783,7 @@ async def get_quiz_progress_for_user(
 
 async def get_user_lesson_progress(
     user_id: int, lesson_id: int
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = (
             (
@@ -844,7 +844,7 @@ async def upsert_user_lesson_progress(
 
 async def get_user_practice_progress(
     user_id: int, practice_id: uuid.UUID
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = (
             (
@@ -905,7 +905,7 @@ async def upsert_user_practice_progress(
 
 async def get_user_quiz_progress(
     user_id: int, quiz_id: uuid.UUID
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = (
             (
@@ -960,7 +960,7 @@ async def upsert_user_quiz_progress(
 # ── Aggregate Progress ──────────────────────────────────────────────────────
 
 
-async def get_all_user_progress(user_id: int) -> Dict[str, List[Dict[str, Any]]]:
+async def get_all_user_progress(user_id: int) -> dict[str, list[dict[str, Any]]]:
     """Return all progress records for a user grouped by type."""
     async with AsyncSession(engine) as session:
         lessons = (
@@ -1031,7 +1031,7 @@ async def get_all_user_progress(user_id: int) -> Dict[str, List[Dict[str, Any]]]
 # ── Plan ID cross-reference lookups ─────────────────────────────────────────
 
 
-async def get_lessons_by_plan_ids(plan_lesson_ids: List[str]) -> List[Dict[str, Any]]:
+async def get_lessons_by_plan_ids(plan_lesson_ids: list[str]) -> list[dict[str, Any]]:
     """Batch-fetch lessons by their LP LearningUnit UUID (plan_lesson_id).
 
     Used by the study-plan router to back-populate master-it integer PKs
@@ -1057,8 +1057,8 @@ async def get_lessons_by_plan_ids(plan_lesson_ids: List[str]) -> List[Dict[str, 
 
 async def get_lessons_by_plan_ids_for_course(
     course_id: int,
-    plan_lesson_ids: List[str],
-) -> List[Dict[str, Any]]:
+    plan_lesson_ids: list[str],
+) -> list[dict[str, Any]]:
     """Batch-fetch lessons by LP plan IDs restricted to one course.
 
     This prevents accidental cross-course matches when different courses
@@ -1089,8 +1089,8 @@ async def get_lessons_by_plan_ids_for_course(
 
 async def get_lessons_by_titles_for_course(
     course_id: int,
-    lesson_titles: List[str],
-) -> List[Dict[str, Any]]:
+    lesson_titles: list[str],
+) -> list[dict[str, Any]]:
     """Batch-fetch lessons by title restricted to one course."""
     filtered_titles = [title for title in lesson_titles if title.strip()]
     if not filtered_titles:
@@ -1116,7 +1116,7 @@ async def get_lessons_by_titles_for_course(
     return [_lesson_to_dict(r) for r in rows]
 
 
-async def get_sections_by_ids(section_ids: List[int]) -> List[Dict[str, Any]]:
+async def get_sections_by_ids(section_ids: list[int]) -> list[dict[str, Any]]:
     """Batch-fetch sections by their integer PKs.
 
     Used alongside get_lessons_by_plan_ids to resolve unit_id from
@@ -1140,7 +1140,7 @@ async def get_sections_by_ids(section_ids: List[int]) -> List[Dict[str, Any]]:
 # ── Resume ──────────────────────────────────────────────────────────────────
 
 
-async def get_resume_lesson(user_id: int, course_id: int) -> Optional[Dict[str, Any]]:
+async def get_resume_lesson(user_id: int, course_id: int) -> dict[str, Any] | None:
     """Return the most recently accessed lesson for a user in a given course.
 
     Joins user_lesson_progress → lessons → sections → units filtered by course_id.

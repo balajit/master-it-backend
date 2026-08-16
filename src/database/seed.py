@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import select, insert
+from sqlalchemy import insert, select
 
 from database.base import engine
 from database.models import (

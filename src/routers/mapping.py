@@ -8,15 +8,15 @@ presentation objects.
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
-
-from auth import get_current_user
 from learning_platform.presentation.mappers.configuration import (
     MappingConfiguration,
 )
 from learning_platform.presentation.mappers.context import ProgressContext
+
+from auth import get_current_user
 from schemas_mapping import (
     ExerciseOptionSchema,
     LessonCardSchema,
@@ -36,16 +36,16 @@ from schemas_mapping import (
     StatusLegendSchema,
     UnitCardSchema,
 )
+from services.lp_results import (
+    load_pipeline_result_from_persistence,
+    lp_doc_uuid_from_external_id,
+)
 from services.mapping import (
     generate_preview,
     generate_study_experience,
     get_mapping_configuration,
     reset_mapping_configuration,
     save_mapping_configuration,
-)
-from services.lp_results import (
-    load_pipeline_result_from_persistence,
-    lp_doc_uuid_from_external_id,
 )
 
 router: APIRouter = APIRouter(
@@ -71,7 +71,7 @@ async def _ensure_cached_lp_result(doc_id: str) -> bool:
 
 
 def _progress_context_from_user(
-    user: Dict[str, Any],
+    user: dict[str, Any],
     doc_id: str,
 ) -> ProgressContext:
     """Create a ProgressContext from the authenticated user.
@@ -322,7 +322,7 @@ def _study_experience_to_response(
 @router.get("/{doc_id}/mapping", response_model=MappingResponse)
 async def get_mapping(
     doc_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> MappingResponse:
     """Get the current mapping for a document.
 
@@ -346,7 +346,7 @@ async def get_mapping(
 async def update_mapping(
     doc_id: str,
     payload: MappingUpdateRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> MappingUpdateResponse:
     """Update the mapping configuration for a document.
 
@@ -372,7 +372,7 @@ async def update_mapping(
 @router.post("/{doc_id}/mapping/regenerate", response_model=RegenerateResponse)
 async def regenerate_mapping(
     doc_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> RegenerateResponse:
     """Regenerate the presentation for a document.
 
@@ -404,7 +404,7 @@ async def regenerate_mapping(
 @router.post("/{doc_id}/mapping/reset", response_model=ResetResponse)
 async def reset_mapping(
     doc_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> ResetResponse:
     """Reset the mapping configuration to defaults.
 
@@ -436,7 +436,7 @@ async def reset_mapping(
 @router.get("/{doc_id}/mapping/preview", response_model=MappingResponse)
 async def preview_mapping(
     doc_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> MappingResponse:
     """Preview the mapping for a document.
 

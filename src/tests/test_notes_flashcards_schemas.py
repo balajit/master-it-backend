@@ -27,7 +27,6 @@ from schemas import (  # noqa: E402
     NoteUpdate,
 )
 
-
 # ── NoteCreate ──────────────────────────────────────────────────────────────
 
 

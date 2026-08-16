@@ -1,6 +1,6 @@
 import logging
 import os
-from typing import Any, Dict, List
+from typing import Any
 
 import bcrypt
 from fastapi import APIRouter, Depends, HTTPException
@@ -44,8 +44,8 @@ def require_permission(permission_name: str):
     """Dependency that checks the authenticated user has a specific permission."""
 
     async def _check(
-        user: Dict[str, Any] = Depends(get_current_user),
-    ) -> Dict[str, Any]:
+        user: dict[str, Any] = Depends(get_current_user),
+    ) -> dict[str, Any]:
         if not await has_permission(user["id"], permission_name):
             raise HTTPException(status_code=403, detail="Insufficient permissions")
         return user
@@ -58,7 +58,7 @@ async def auth_google(payload: TokenPayload) -> TokenResponse:
     from google.auth.transport import requests
     from google.oauth2 import id_token
 
-    decoded: Dict[str, Any] = id_token.verify_oauth2_token(
+    decoded: dict[str, Any] = id_token.verify_oauth2_token(
         payload.id_token, requests.Request(), os.getenv("GOOGLE_CLIENT_ID")
     )
 
@@ -99,7 +99,7 @@ async def register(payload: LocalRegister) -> TokenResponse:
 
 @router.post("/auth/login", response_model=TokenResponse)
 async def login(payload: LocalLogin) -> TokenResponse:
-    user: Dict[str, Any] | None = await get_user_by_email(payload.email)
+    user: dict[str, Any] | None = await get_user_by_email(payload.email)
     if not user or not user.get("password_hash"):
         raise HTTPException(status_code=401, detail="Invalid credentials")
 
@@ -113,7 +113,7 @@ async def login(payload: LocalLogin) -> TokenResponse:
 
 
 @router.get("/me", response_model=UserProfile)
-async def get_me(user: Dict[str, Any] = Depends(get_current_user)) -> UserProfile:
+async def get_me(user: dict[str, Any] = Depends(get_current_user)) -> UserProfile:
     roles = await get_user_roles_with_permissions(user["id"])
     return UserProfile(
         id=user["id"],
@@ -126,18 +126,18 @@ async def get_me(user: Dict[str, Any] = Depends(get_current_user)) -> UserProfil
     )
 
 
-@router.get("/roles", response_model=List[Role])
+@router.get("/roles", response_model=list[Role])
 async def get_roles(
-    user: Dict[str, Any] = Depends(require_permission("permission:create")),
-) -> List[Role]:
+    user: dict[str, Any] = Depends(require_permission("permission:create")),
+) -> list[Role]:
     rows = await get_roles_with_permissions()
     return [Role(**r) for r in rows]
 
 
-@router.get("/permissions", status_code=200, response_model=List[Permission])
+@router.get("/permissions", status_code=200, response_model=list[Permission])
 async def get_permissions(
-    user: Dict[str, Any] = Depends(require_permission("permission:create")),
-) -> List[Permission]:
+    user: dict[str, Any] = Depends(require_permission("permission:create")),
+) -> list[Permission]:
     rows = await get_all_permissions()
     return [Permission(**r) for r in rows]
 
@@ -147,9 +147,9 @@ async def get_permissions(
 )
 async def add_permission(
     payload: GrantPermission,
-    user: Dict[str, Any] = Depends(require_permission("permission:create")),
+    user: dict[str, Any] = Depends(require_permission("permission:create")),
 ) -> GrantPermissionResponse:
-    granted: List[str] = []
+    granted: list[str] = []
     for perm_name in payload.permission_names:
         try:
             await grant_permission(payload.role_name, perm_name)
@@ -171,7 +171,7 @@ async def add_permission(
 @router.post("/permissions", status_code=201, response_model=Permission)
 async def create_permission_endpoint(
     payload: CreatePermission,
-    user: Dict[str, Any] = Depends(require_permission("permission:create")),
+    user: dict[str, Any] = Depends(require_permission("permission:create")),
 ) -> Permission:
     try:
         perm_id: int = await create_permission(payload.name)
@@ -184,7 +184,7 @@ async def create_permission_endpoint(
 @router.delete("/roles/permissions", status_code=204)
 async def revoke_permission_endpoint(
     payload: RevokePermission,
-    user: Dict[str, Any] = Depends(require_permission("permission:create")),
+    user: dict[str, Any] = Depends(require_permission("permission:create")),
 ) -> None:
     await revoke_permission(payload.role_name, payload.permission_name)
     logger.info(
@@ -195,10 +195,10 @@ async def revoke_permission_endpoint(
     )
 
 
-@router.get("/users", status_code=200, response_model=List[UserProfile])
+@router.get("/users", status_code=200, response_model=list[UserProfile])
 async def list_users_endpoint(
-    user: Dict[str, Any] = Depends(require_permission("permission:create")),
-) -> List[UserProfile]:
+    user: dict[str, Any] = Depends(require_permission("permission:create")),
+) -> list[UserProfile]:
     rows = await list_users()
     return [UserProfile(**r) for r in rows]
 
@@ -207,7 +207,7 @@ async def list_users_endpoint(
 async def assign_role_endpoint(
     user_id: int,
     payload: AssignRole,
-    user: Dict[str, Any] = Depends(require_permission("permission:create")),
+    user: dict[str, Any] = Depends(require_permission("permission:create")),
 ) -> MessageResponse:
     try:
         await assign_role(user_id, payload.role_name)

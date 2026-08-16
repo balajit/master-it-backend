@@ -6,8 +6,8 @@ import asyncio
 import sys
 from pathlib import Path
 from typing import Any
-from uuid import UUID
 from unittest.mock import AsyncMock, patch
+from uuid import UUID
 
 import httpx
 import pytest

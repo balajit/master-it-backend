@@ -355,12 +355,13 @@ class TestDocumentProcessRepository:
         )
         await session.flush()
 
+        missing_id = uuid.uuid4()
         deleted_ids, not_found_ids, deleted_log_count = await repo.delete_entries_by_ids(
-            [row_2.id, row_1.id, row_2.id, 999999]
+            [row_2.id, row_1.id, row_2.id, missing_id]
         )
 
-        assert deleted_ids == [row_1.id, row_2.id]
-        assert not_found_ids == [999999]
+        assert deleted_ids == sorted([row_1.id, row_2.id])
+        assert not_found_ids == [missing_id]
         assert deleted_log_count == 3
         assert await repo.find_by_id(row_1.id) is None
         assert await repo.find_by_id(row_2.id) is None
@@ -486,11 +487,12 @@ class TestDocumentProcessRepository:
         )
         await session.flush()
 
-        entries = await repo.list_entries_by_ids([row_2.id, 999999, row_1.id, row_2.id])
+        missing_id = uuid.uuid4()
+        entries = await repo.list_entries_by_ids([row_2.id, missing_id, row_1.id, row_2.id])
         logs = await repo.list_pipeline_logs_by_process_ids([row_2.id, row_1.id, row_2.id])
 
-        assert [entry.id for entry in entries] == [row_1.id, row_2.id]
-        assert [log.document_process_id for log in logs] == [row_1.id, row_2.id]
+        assert [entry.id for entry in entries] == sorted([row_1.id, row_2.id])
+        assert sorted(log.document_process_id for log in logs) == sorted([row_1.id, row_2.id])
 
 
 class TestReviewerRunRepositories:

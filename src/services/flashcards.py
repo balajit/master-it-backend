@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -16,7 +16,7 @@ async def generate_flashcards(
     card_scope: str,
     user_id: int,
     force: bool = False,
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Generate flashcards for a unit or lesson via the learning platform.
 
     Parameters
@@ -28,9 +28,9 @@ async def generate_flashcards(
     force:      If True, delete existing generated cards before inserting new ones.
                 If False and generated cards already exist, raises HTTP 409.
     """
-    owner_id: Optional[int] = user_id if card_scope == "user" else None
-    unit_id: Optional[UUID] = target_id if scope == "unit" else None
-    lesson_id: Optional[UUID] = target_id if scope == "lesson" else None
+    owner_id: int | None = user_id if card_scope == "user" else None
+    unit_id: UUID | None = target_id if scope == "unit" else None
+    lesson_id: UUID | None = target_id if scope == "lesson" else None
 
     # Check for existing generated cards
     existing = await fc_repo.get_generated_flashcards(
@@ -77,7 +77,7 @@ async def generate_flashcards(
     result = await fc_repo.bulk_create_flashcards(records)
 
     # Invalidate study page cache so has_flashcards flags update
-    resolved_unit_id: Optional[int] = None
+    resolved_unit_id: int | None = None
     if lesson_id is not None:
         # We don't have unit_id here directly; pass None to clear all
         resolved_unit_id = None
@@ -86,7 +86,7 @@ async def generate_flashcards(
     return result
 
 
-async def _get_seeds(scope: str, target_id: UUID) -> List[Dict[str, str]]:
+async def _get_seeds(scope: str, target_id: UUID) -> list[dict[str, str]]:
     """Retrieve FlashcardSeed data from the learning platform for a unit or lesson.
 
     Returns a list of {"front": ..., "back": ...} dicts.
@@ -94,8 +94,8 @@ async def _get_seeds(scope: str, target_id: UUID) -> List[Dict[str, str]]:
     """
     try:
         from learning_platform.stages.flashcard_generator.generator import (
-            generate_seeds_for_unit,
             generate_seeds_for_lesson,
+            generate_seeds_for_unit,
         )
 
         target_int = _uuid_to_legacy_int(target_id)

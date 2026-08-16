@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import exists, select
@@ -11,7 +11,7 @@ from database.models import UserNoteModel
 from database.session import engine
 
 
-def _note_to_dict(note: UserNoteModel) -> Dict[str, Any]:
+def _note_to_dict(note: UserNoteModel) -> dict[str, Any]:
     return {
         "id": note.id,
         "user_id": note.user_id,
@@ -26,9 +26,9 @@ def _note_to_dict(note: UserNoteModel) -> Dict[str, Any]:
 async def create_note(
     user_id: int,
     content: str,
-    unit_id: Optional[UUID],
-    lesson_id: Optional[UUID],
-) -> Dict[str, Any]:
+    unit_id: UUID | None,
+    lesson_id: UUID | None,
+) -> dict[str, Any]:
     async with AsyncSession(engine) as session:
         note = UserNoteModel(
             user_id=user_id,
@@ -42,7 +42,7 @@ async def create_note(
         return _note_to_dict(note)
 
 
-async def get_note_by_id(note_id: UUID) -> Optional[Dict[str, Any]]:
+async def get_note_by_id(note_id: UUID) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(UserNoteModel).where(UserNoteModel.id == note_id)
@@ -55,7 +55,7 @@ async def update_note(
     note_id: UUID,
     user_id: int,
     content: str,
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(UserNoteModel).where(
@@ -89,7 +89,7 @@ async def delete_note(note_id: UUID, user_id: int) -> bool:
         return True
 
 
-async def get_notes_for_unit(unit_id: UUID, user_id: int) -> List[Dict[str, Any]]:
+async def get_notes_for_unit(unit_id: UUID, user_id: int) -> list[dict[str, Any]]:
     if not isinstance(unit_id, UUID):
         return []
     async with AsyncSession(engine) as session:
@@ -104,7 +104,7 @@ async def get_notes_for_unit(unit_id: UUID, user_id: int) -> List[Dict[str, Any]
         return [_note_to_dict(n) for n in result.scalars().all()]
 
 
-async def get_notes_for_lesson(lesson_id: UUID, user_id: int) -> List[Dict[str, Any]]:
+async def get_notes_for_lesson(lesson_id: UUID, user_id: int) -> list[dict[str, Any]]:
     if not isinstance(lesson_id, UUID):
         return []
     async with AsyncSession(engine) as session:
@@ -124,7 +124,7 @@ async def get_notes_by_course(
     user_id: int,
     unit_ids: Sequence[int | UUID],
     lesson_ids: Sequence[int | UUID],
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Return all notes for a user scoped to a course's units and lessons."""
     async with AsyncSession(engine) as session:
         from sqlalchemy import or_
@@ -170,8 +170,8 @@ async def has_notes_for_unit(unit_id: int | UUID, user_id: int) -> bool:
 
 
 async def has_notes_for_lessons(
-    lesson_ids: List[int | UUID], user_id: int
-) -> Dict[UUID, bool]:
+    lesson_ids: list[int | UUID], user_id: int
+) -> dict[UUID, bool]:
     """Return a mapping of lesson_id → bool for whether the user has notes."""
     uuid_lesson_ids: list[UUID] = [
         value for value in lesson_ids if isinstance(value, UUID)

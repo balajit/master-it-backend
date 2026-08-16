@@ -271,7 +271,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             source_type=getattr(row, "source_type", None),
         )
 
-    async def list_entries_by_ids(self, process_ids: list[int]) -> list[DocumentProcessRow]:
+    async def list_entries_by_ids(self, process_ids: list[UUID]) -> list[DocumentProcessRow]:
         if not process_ids:
             return []
 
@@ -284,7 +284,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
         return list((await self._session.execute(stmt)).scalars().all())
 
     async def list_pipeline_logs_by_process_ids(
-        self, process_ids: list[int]
+        self, process_ids: list[UUID]
     ) -> list[PipelineLogRow]:
         if not process_ids:
             return []
@@ -299,8 +299,8 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
 
     async def delete_entries_by_ids(
         self,
-        process_ids: list[int],
-    ) -> tuple[list[int], list[int], int]:
+        process_ids: list[UUID],
+    ) -> tuple[list[UUID], list[UUID], int]:
         if not process_ids:
             return [], [], 0
 
@@ -311,7 +311,7 @@ class DocumentProcessRepository(BaseRepository[DocumentProcessRow]):
             .order_by(DocumentProcessRow.id.asc())
         )
         existing_rows = await self._session.execute(existing_stmt)
-        deleted_ids = [int(row_id) for row_id in existing_rows.scalars().all()]
+        deleted_ids = list(existing_rows.scalars().all())
         existing_set = set(deleted_ids)
         not_found_ids = [row_id for row_id in unique_ids if row_id not in existing_set]
 

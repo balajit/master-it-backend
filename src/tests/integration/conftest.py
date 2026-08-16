@@ -20,14 +20,15 @@ import asyncio
 import os
 import subprocess
 import sys
+from collections.abc import AsyncGenerator, Generator
 from pathlib import Path
-from typing import Any, AsyncGenerator, Generator
+from typing import Any
 
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import NullPool
 
@@ -162,10 +163,9 @@ async def db_session(db_engine: AsyncEngine) -> AsyncGenerator[AsyncSession, Non
     async_session_factory = sessionmaker(
         db_engine, class_=AsyncSession, expire_on_commit=False
     )
-    async with async_session_factory() as session:
-        async with session.begin():
-            yield session
-            await session.rollback()
+    async with async_session_factory() as session, session.begin():
+        yield session
+        await session.rollback()
 
 
 # ---------------------------------------------------------------------------

@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any
 
-from sqlalchemy import delete, select, insert
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.base import engine
@@ -26,7 +26,7 @@ async def create_session(session_id: str, user_id: int, days: int = 7) -> None:
         await session.commit()
 
 
-async def get_session(session_id: str) -> Optional[Dict[str, Any]]:
+async def get_session(session_id: str) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(
@@ -51,9 +51,9 @@ async def get_session(session_id: str) -> Optional[Dict[str, Any]]:
             await delete_session(session_id)
             return None
 
-        roles: List[str] = await get_user_roles(row.user_id)
-        permissions: List[str] = await get_user_permissions_display(row.user_id)
-        all_permissions: List[str] = await get_user_permissions(row.user_id)
+        roles: list[str] = await get_user_roles(row.user_id)
+        permissions: list[str] = await get_user_permissions_display(row.user_id)
+        all_permissions: list[str] = await get_user_permissions(row.user_id)
 
         return {
             "id": row.id,

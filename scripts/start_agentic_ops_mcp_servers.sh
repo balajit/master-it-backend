@@ -10,10 +10,10 @@ REPORT_PATH="${MCP_REPORT_PATH:-/mcp/lp/reporting}"
 ACTION_PATH="${MCP_ACTION_PATH:-/mcp/lp/actions}"
 
 # Reporting server is consolidated (FastMCP with fallback to mcp.server.MCPServer):
-#   - 3 legacy ReportScope tools: db.report_all_entries, db.report_missing_entries, db.report_table_page
-#   - New tool: db.fetch_full_tree_triage (FullTreeTriageReportingService, bidirectional graph crawl)
+#   - 3 ReportScope tools: db.report_all_entries, db.report_missing_entries, db.report_table_page
+#   - Tool: db.fetch_full_tree_triage (FullTreeTriageReportingService, bidirectional graph crawl)
+#   - Backing service: GraphReportService (schema graph auto-derived from DB foreign keys)
 #   - DB: vault-ready via open_bao.get_effective_db_url() — uses BAO_ADDR/BAO_ROLE_ID/BAO_SECRET_ID if set, else DATABASE_URL
-#   - reporting_server_v1.py has been merged into reporting_server.py and deleted
 
 echo "Starting Agentic Ops MCP servers (consolidated reporting_server.py — FastMCP, vault-ready)"
 echo "- Host: ${HOST}"

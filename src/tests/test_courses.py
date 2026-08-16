@@ -619,8 +619,9 @@ class TestCourseStudyPlan:
         assert payload["metadata"]["display_hint"] == "word_bank"
 
     def test_content_item_union_accepts_form_area(self) -> None:
-        from schemas import ContentItem
         from pydantic import TypeAdapter
+
+        from schemas import ContentItem
 
         adapter = TypeAdapter(ContentItem)
         parsed = adapter.validate_python(
@@ -733,11 +734,12 @@ class TestAddCourse:
         assert resp.json()["id"] == 43
 
     def test_create_book_shelf_writes_row_directly(self) -> None:
-        from routers import courses as courses_router
-        from database.repositories.courses import course_id_to_uuid
         from learning_platform.infrastructure.persistence.models.book import (
             BookShelfRow,
         )
+
+        from database.repositories.courses import course_id_to_uuid
+        from routers import courses as courses_router
 
         added: list[Any] = []
 
@@ -791,10 +793,11 @@ class TestAddCourse:
         assert str(course_id_to_uuid(42)) == "00000000-0000-0000-0000-000000000042"
 
     def test_create_lp_course_writes_both_rows_in_one_transaction(self) -> None:
-        from routers import courses as courses_router
-        from database.repositories.courses import course_id_to_uuid
         from learning_platform.infrastructure.persistence.models.book import BookShelfRow
         from learning_platform.infrastructure.persistence.models.course import CourseRow
+
+        from database.repositories.courses import course_id_to_uuid
+        from routers import courses as courses_router
 
         added: list[Any] = []
         entered = [0]
