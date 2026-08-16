@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import delete, exists, select
@@ -10,7 +10,7 @@ from database.models import UserFlashcardModel
 from database.session import engine
 
 
-def _card_to_dict(card: UserFlashcardModel) -> Dict[str, Any]:
+def _card_to_dict(card: UserFlashcardModel) -> dict[str, Any]:
     return {
         "id": card.id,
         "user_id": card.user_id,
@@ -30,12 +30,12 @@ async def create_flashcard(
     created_by: int,
     front: str,
     back: str,
-    user_id: Optional[int],
-    course_id: Optional[int],
-    unit_id: Optional[UUID],
-    lesson_id: Optional[UUID],
+    user_id: int | None,
+    course_id: int | None,
+    unit_id: UUID | None,
+    lesson_id: UUID | None,
     is_generated: bool = False,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     async with AsyncSession(engine) as session:
         card = UserFlashcardModel(
             created_by=created_by,
@@ -54,8 +54,8 @@ async def create_flashcard(
 
 
 async def bulk_create_flashcards(
-    cards: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
+    cards: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     """Insert multiple flashcards in a single transaction."""
     async with AsyncSession(engine) as session:
         models = [UserFlashcardModel(**c) for c in cards]
@@ -66,7 +66,7 @@ async def bulk_create_flashcards(
         return [_card_to_dict(m) for m in models]
 
 
-async def get_flashcard_by_id(card_id: UUID) -> Optional[Dict[str, Any]]:
+async def get_flashcard_by_id(card_id: UUID) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(UserFlashcardModel).where(UserFlashcardModel.id == card_id)
@@ -78,9 +78,9 @@ async def get_flashcard_by_id(card_id: UUID) -> Optional[Dict[str, Any]]:
 async def update_flashcard(
     card_id: UUID,
     created_by: int,
-    front: Optional[str],
-    back: Optional[str],
-) -> Optional[Dict[str, Any]]:
+    front: str | None,
+    back: str | None,
+) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(UserFlashcardModel).where(
@@ -119,9 +119,9 @@ async def delete_flashcard(card_id: UUID, created_by: int) -> bool:
 
 def _visibility_filter(
     user_id: int,
-    course_id: Optional[int] = None,
-    unit_id: Optional[UUID] = None,
-    lesson_id: Optional[UUID] = None,
+    course_id: int | None = None,
+    unit_id: UUID | None = None,
+    lesson_id: UUID | None = None,
 ) -> list:  # type: ignore[type-arg]
     """Build WHERE clauses: user-owned OR course-scoped within the same course/unit/lesson."""
     from sqlalchemy import or_
@@ -145,7 +145,7 @@ def _visibility_filter(
     return [user_owned]
 
 
-async def get_flashcards_for_unit(unit_id: UUID, user_id: int) -> List[Dict[str, Any]]:
+async def get_flashcards_for_unit(unit_id: UUID, user_id: int) -> list[dict[str, Any]]:
     if not isinstance(unit_id, UUID):
         return []
     async with AsyncSession(engine) as session:
@@ -162,7 +162,7 @@ async def get_flashcards_for_unit(unit_id: UUID, user_id: int) -> List[Dict[str,
 
 async def get_flashcards_for_lesson(
     lesson_id: UUID, user_id: int
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     if not isinstance(lesson_id, UUID):
         return []
     async with AsyncSession(engine) as session:
@@ -179,7 +179,7 @@ async def get_flashcards_for_lesson(
 
 async def get_flashcards_for_course(
     course_id: int, user_id: int
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         result = await session.execute(
             select(UserFlashcardModel)
@@ -208,8 +208,8 @@ async def has_flashcards_for_unit(unit_id: int | UUID, user_id: int) -> bool:
 
 
 async def has_flashcards_for_lessons(
-    lesson_ids: List[int | UUID], user_id: int
-) -> Dict[UUID, bool]:
+    lesson_ids: list[int | UUID], user_id: int
+) -> dict[UUID, bool]:
     """Return a mapping of lesson_id → bool for visible flashcard existence."""
     uuid_lesson_ids: list[UUID] = [
         value for value in lesson_ids if isinstance(value, UUID)
@@ -235,11 +235,11 @@ async def has_flashcards_for_lessons(
 
 
 async def get_generated_flashcards(
-    user_id: Optional[int],
-    course_id: Optional[int] = None,
-    unit_id: Optional[UUID] = None,
-    lesson_id: Optional[UUID] = None,
-) -> List[Dict[str, Any]]:
+    user_id: int | None,
+    course_id: int | None = None,
+    unit_id: UUID | None = None,
+    lesson_id: UUID | None = None,
+) -> list[dict[str, Any]]:
     """Fetch existing generated flashcards for a target+scope combination."""
     async with AsyncSession(engine) as session:
         filters = [UserFlashcardModel.is_generated.is_(True)]
@@ -258,10 +258,10 @@ async def get_generated_flashcards(
 
 
 async def delete_generated_flashcards(
-    user_id: Optional[int],
-    course_id: Optional[int] = None,
-    unit_id: Optional[UUID] = None,
-    lesson_id: Optional[UUID] = None,
+    user_id: int | None,
+    course_id: int | None = None,
+    unit_id: UUID | None = None,
+    lesson_id: UUID | None = None,
 ) -> int:
     """Delete existing generated flashcards for a target+scope. Returns count deleted."""
     async with AsyncSession(engine) as session:

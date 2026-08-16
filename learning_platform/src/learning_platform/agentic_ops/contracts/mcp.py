@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -88,7 +89,7 @@ class DatabaseEntriesReportPage(BaseModel):
 class PrepareDeleteDocumentProcessRunsRequest(BaseModel):
     """Prepare request for deleting specific LP document-process rows."""
 
-    process_ids: list[int] = Field(default_factory=list)
+    process_ids: list[UUID] = Field(default_factory=list)
     reason: str
     requested_by: str
 
@@ -96,8 +97,6 @@ class PrepareDeleteDocumentProcessRunsRequest(BaseModel):
     def _validate_payload(self) -> PrepareDeleteDocumentProcessRunsRequest:
         if not self.process_ids:
             raise ValueError("process_ids must contain at least one id")
-        if any(process_id <= 0 for process_id in self.process_ids):
-            raise ValueError("process_ids must contain positive integers")
         if not self.reason.strip():
             raise ValueError("reason is required")
         if not self.requested_by.strip():
@@ -108,13 +107,11 @@ class PrepareDeleteDocumentProcessRunsRequest(BaseModel):
 class ExecuteDeleteDocumentProcessRunsRequest(BaseModel):
     """Execute request for an already prepared destructive action."""
 
-    action_id: str
+    action_id: UUID
     requested_by: str
 
     @model_validator(mode="after")
     def _validate_payload(self) -> ExecuteDeleteDocumentProcessRunsRequest:
-        if not self.action_id.strip():
-            raise ValueError("action_id is required")
         if not self.requested_by.strip():
             raise ValueError("requested_by is required")
         return self
@@ -123,14 +120,12 @@ class ExecuteDeleteDocumentProcessRunsRequest(BaseModel):
 class RollBackAgentActionRequest(BaseModel):
     """Rollback request for a previously executed action."""
 
-    action_id: str
+    action_id: UUID
     requested_by: str
     reason: str
 
     @model_validator(mode="after")
     def _validate_payload(self) -> RollBackAgentActionRequest:
-        if not self.action_id.strip():
-            raise ValueError("action_id is required")
         if not self.requested_by.strip():
             raise ValueError("requested_by is required")
         if not self.reason.strip():
@@ -141,13 +136,13 @@ class RollBackAgentActionRequest(BaseModel):
 class PreparedAgentActionResult(BaseModel):
     """Result payload from prepare phase for destructive actions."""
 
-    action_id: str
+    action_id: UUID
     action_type: str
     status: Literal["prepared", "already_prepared"]
     precheck_passed: bool
-    requested_ids: list[int] = Field(default_factory=list)
-    target_process_ids: list[int] = Field(default_factory=list)
-    missing_process_ids: list[int] = Field(default_factory=list)
+    requested_ids: list[UUID] = Field(default_factory=list)
+    target_process_ids: list[UUID] = Field(default_factory=list)
+    missing_process_ids: list[UUID] = Field(default_factory=list)
     affected_row_count: int
     affected_file_count: int
     integrity_hash: str
@@ -157,11 +152,11 @@ class PreparedAgentActionResult(BaseModel):
 class ExecutedAgentActionResult(BaseModel):
     """Result payload from execute phase for destructive actions."""
 
-    action_id: str
+    action_id: UUID
     action_type: str
     status: Literal["applied", "already_applied"]
-    deleted_process_ids: list[int] = Field(default_factory=list)
-    missing_process_ids: list[int] = Field(default_factory=list)
+    deleted_process_ids: list[UUID] = Field(default_factory=list)
+    missing_process_ids: list[UUID] = Field(default_factory=list)
     deleted_pipeline_log_count: int
     affected_row_count: int
     affected_file_count: int
@@ -171,14 +166,12 @@ class ExecutedAgentActionResult(BaseModel):
 class CancelAgentActionRequest(BaseModel):
     """Cancel request for a previously prepared action."""
 
-    action_id: str
+    action_id: UUID
     requested_by: str
     reason: str
 
     @model_validator(mode="after")
     def _validate_payload(self) -> CancelAgentActionRequest:
-        if not self.action_id.strip():
-            raise ValueError("action_id is required")
         if not self.requested_by.strip():
             raise ValueError("requested_by is required")
         if not self.reason.strip():
@@ -189,7 +182,7 @@ class CancelAgentActionRequest(BaseModel):
 class CanceledAgentActionResult(BaseModel):
     """Result payload from cancel phase for destructive actions."""
 
-    action_id: str
+    action_id: UUID
     action_type: str
     status: Literal["canceled", "already_canceled"]
     canceled_at: datetime | None = None
@@ -198,7 +191,7 @@ class CanceledAgentActionResult(BaseModel):
 class RolledBackAgentActionResult(BaseModel):
     """Result payload from rollback phase for destructive actions."""
 
-    action_id: str
+    action_id: UUID
     action_type: str
     status: Literal["rolled_back", "already_rolled_back"]
     restored_row_count: int

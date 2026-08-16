@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any, Protocol
+from uuid import UUID
 
 from mcp.server import MCPServer
 
@@ -80,7 +81,7 @@ def create_action_mcp_server(
 
     @server.tool(name="ops.prepare_delete_document_process_runs", structured_output=True)
     async def prepare_delete_document_process_runs(
-        process_ids: list[int],
+        process_ids: list[UUID],
         reason: str,
         requested_by: str,
     ) -> dict[str, Any]:

@@ -23,17 +23,22 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-from uuid import UUID
-
-import portalocker
 import re
 import shutil
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
+from uuid import UUID
 
+import portalocker
 from fastapi import APIRouter, Depends, Form, HTTPException, Response, UploadFile
+from learning_platform.service import (
+    LearningPlatformService,
+    get_service,
+    is_url_source,
+    stable_doc_id,
+)
 from sqlalchemy.exc import IntegrityError
 
 from auth import get_current_user
@@ -45,17 +50,11 @@ from database import (
     get_course_documents,
     get_document,
 )
-from learning_platform.service import (
-    LearningPlatformService,
-    get_service,
-    is_url_source,
-    stable_doc_id,
-)
 from schemas import (
-    DocumentBookProcess,
     Document,
-    DocumentConceptsResponse,
+    DocumentBookProcess,
     DocumentConcept,
+    DocumentConceptsResponse,
     DocumentExportResponse,
     DocumentProcessRun,
     DocumentProcessStage,
@@ -65,6 +64,9 @@ from schemas import (
     DocumentUnit,
     DocumentUnitsResponse,
     DocumentUploadResponse,
+    URLIngestRequest,
+    URLPDFConfirmRequest,
+    URLRequest,
 )
 from services.lp_results import (
     load_pipeline_result_from_persistence,
@@ -72,7 +74,6 @@ from services.lp_results import (
 )
 from services.pending_pdfs import PendingPDF, get_pending_pdf_store
 from services.url_pdf_client import convert_url_to_pdf_bytes
-from schemas import URLIngestRequest, URLPDFConfirmRequest, URLRequest
 
 router: APIRouter = APIRouter(prefix="/api", tags=["documents"], redirect_slashes=False)
 logger: logging.Logger = logging.getLogger(__name__)
@@ -395,7 +396,7 @@ def _format_datetime(value: Any) -> str:
     return str(value)
 
 
-async def _load_pipeline_stage_details(process_id: UUID) -> List[DocumentProcessStage]:
+async def _load_pipeline_stage_details(process_id: UUID) -> list[DocumentProcessStage]:
     """Load persisted pipeline stage records for a process id."""
     from learning_platform.api.deps import get_session_factory
     from learning_platform.infrastructure.persistence.models.pipeline_log import (
@@ -428,7 +429,7 @@ async def _load_pipeline_stage_details(process_id: UUID) -> List[DocumentProcess
     ]
 
 
-async def _load_process_runs(abs_path: str) -> List[DocumentProcessRun]:
+async def _load_process_runs(abs_path: str) -> list[DocumentProcessRun]:
     """Load all process runs for this file path with grouped stages."""
     from learning_platform.api.deps import get_session_factory
     from learning_platform.infrastructure.persistence.models.pipeline_log import (
@@ -440,7 +441,7 @@ async def _load_process_runs(abs_path: str) -> List[DocumentProcessRun]:
     from sqlalchemy import select
 
     session_factory = get_session_factory()
-    runs: List[DocumentProcessRun] = []
+    runs: list[DocumentProcessRun] = []
 
     async with session_factory() as session:
         proc_repo = DocumentProcessRepository(session)
@@ -557,8 +558,8 @@ async def _build_process_start_response(
     lp_doc_id = stable_doc_id(storage_path)
     response_message = message
     status: str = str(process_row.status)
-    pipeline_stages: List[DocumentProcessStage] = []
-    process_runs: List[DocumentProcessRun] = []
+    pipeline_stages: list[DocumentProcessStage] = []
+    process_runs: list[DocumentProcessRun] = []
     book_pipeline: DocumentBookProcess | None = None
 
     try:
@@ -660,6 +661,76 @@ def register_document(uploaded_file: str) -> None:
             portalocker.unlock(file)
 
 
+async def _link_document_to_book_shelf(
+    course_id: int,
+    document_id: str,
+    storage_path: str,
+) -> None:
+    """Best-effort: link an uploaded document to its course's book shelf.
+
+    The shelf is identified by ``course_id`` (via ``lp_book_shelf.course_id``).
+    A minimal ``lp_documents`` placeholder row is created so the
+    ``lp_book_shelf_documents.document_id`` FK holds until the pipeline
+    upserts the full document during processing.
+    """
+    try:
+        from learning_platform.api.deps import get_session_factory
+        from learning_platform.infrastructure.persistence.models.book import (
+            BookShelfDocumentRow,
+            BookShelfRow,
+        )
+        from learning_platform.infrastructure.persistence.models.document import (
+            CanonicalDocumentRow,
+        )
+        from sqlalchemy import select
+
+        from database.repositories.courses import course_id_to_uuid
+
+        session_factory = get_session_factory()
+        async with session_factory() as session:
+            shelf = (
+                (
+                    await session.execute(
+                        select(BookShelfRow).where(
+                            BookShelfRow.course_id == course_id_to_uuid(course_id)
+                        )
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if shelf is None:
+                logger.warning(
+                    "No book shelf found for course %d; skipping shelf link for doc %s",
+                    course_id,
+                    document_id,
+                )
+                return
+
+            doc_uuid = UUID(document_id)
+            existing_doc = await session.get(CanonicalDocumentRow, doc_uuid)
+            if existing_doc is None:
+                session.add(
+                    CanonicalDocumentRow(
+                        id=doc_uuid,
+                        source=storage_path,
+                        source_type=None,
+                        title="",
+                        metadata_json={},
+                        nodes_json=[],
+                    )
+                )
+            session.add(BookShelfDocumentRow(book_shelf_id=shelf.id, document_id=doc_uuid))
+            await session.commit()
+    except Exception as exc:
+        logger.warning(
+            "LP book-shelf document link failed for course %d (doc=%s): %s",
+            course_id,
+            document_id,
+            exc,
+        )
+
+
 async def _save_uploaded_document(
     *,
     course_id: int,
@@ -680,7 +751,7 @@ async def _save_uploaded_document(
     storage_path: str = str(course_dir / file_name)
     doc_id: str = str(lp_doc_uuid_from_storage_path(storage_path))
 
-    existing: Dict[str, Any] | None = await get_document(doc_id)
+    existing: dict[str, Any] | None = await get_document(doc_id)
     if existing is not None:
         logger.info(
             "Document '%s' already exists for course %d (doc_id=%s); returning existing",
@@ -693,7 +764,7 @@ async def _save_uploaded_document(
     with open(storage_path, "wb") as f:
         f.write(content)
 
-    doc: Dict[str, Any] = await create_document(
+    doc: dict[str, Any] = await create_document(
         doc_id=doc_id,
         filename=file_name,
         storage_path=storage_path,
@@ -703,6 +774,11 @@ async def _save_uploaded_document(
     await attach_document_to_course(course_id, doc_id)
 
     register_document(f"{course_id}/{file_name}")
+    await _link_document_to_book_shelf(
+        course_id=course_id,
+        document_id=doc_id,
+        storage_path=storage_path,
+    )
 
     logger.info(
         "Document '%s' uploaded to course %d by user %s",
@@ -721,14 +797,14 @@ async def _save_uploaded_document(
 async def upload_document(
     course_id: int,
     file: UploadFile,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> DocumentUploadResponse:
     """Upload a document and associate it with a course.
 
     Stores the file at ``uploads/{course_id}/{sanitized_filename}``.
     Creates a DocumentModel record and a CourseDocumentModel link.
     """
-    course: Dict[str, Any] | None = await get_course(course_id)
+    course: dict[str, Any] | None = await get_course(course_id)
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
 
@@ -760,10 +836,10 @@ async def upload_document_sample(
     sample_start_page: int = Form(...),
     sample_end_page: int | None = Form(default=None),
     sampled_filename: str | None = Form(default=None),
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> DocumentUploadResponse:
     """Upload a sampled single-page PDF as a separate document."""
-    course: Dict[str, Any] | None = await get_course(course_id)
+    course: dict[str, Any] | None = await get_course(course_id)
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
 
@@ -806,26 +882,26 @@ async def upload_document_sample(
     )
 
 
-@router.get("/courses/{course_id}/documents", response_model=List[Document])
+@router.get("/courses/{course_id}/documents", response_model=list[Document])
 async def list_course_documents(
     course_id: int,
-    user: Dict[str, Any] = Depends(get_current_user),
-) -> List[Document]:
+    user: dict[str, Any] = Depends(get_current_user),
+) -> list[Document]:
     """List all documents associated with a course."""
-    course: Dict[str, Any] | None = await get_course(course_id)
+    course: dict[str, Any] | None = await get_course(course_id)
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
-    docs: List[Dict[str, Any]] = await get_course_documents(course_id)
+    docs: list[dict[str, Any]] = await get_course_documents(course_id)
     return [Document(**d) for d in docs]
 
 
 @router.delete("/documents/{document_id}", status_code=204)
 async def delete_document_endpoint(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
     """Delete a document record, its file, and its course associations."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -851,10 +927,10 @@ async def delete_document_endpoint(
 async def process_document(
     document_id: str,
     response: Response,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> DocumentProcessStartResponse:
     """Start LP processing if needed and return queue status immediately."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -913,10 +989,10 @@ async def process_document(
 )
 async def retry_document_processing(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> DocumentProcessStartResponse:
     """Explicitly retry a failed document processing job."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -950,10 +1026,10 @@ async def retry_document_processing(
 )
 async def reprocess_document(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> DocumentProcessStartResponse:
     """Explicitly reprocess a previously finished document processing job."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -983,11 +1059,11 @@ async def reprocess_document(
 @router.get("/documents/{document_id}/tree", response_model=DocumentTreeResponse)
 async def get_document_tree(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     lp: LearningPlatformService = Depends(get_service),
 ) -> DocumentTreeResponse:
     """Return the canonical document tree for a processed document."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -1004,11 +1080,11 @@ async def get_document_tree(
 @router.get("/documents/{document_id}/units", response_model=DocumentUnitsResponse)
 async def get_document_units(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     lp: LearningPlatformService = Depends(get_service),
 ) -> DocumentUnitsResponse:
     """Return all learning units for a processed document."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -1034,11 +1110,11 @@ async def get_document_units(
 @router.get("/documents/{document_id}/concepts", response_model=DocumentConceptsResponse)
 async def get_document_concepts(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     lp: LearningPlatformService = Depends(get_service),
 ) -> DocumentConceptsResponse:
     """Return all concepts for a processed document."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -1067,11 +1143,11 @@ async def get_document_concepts(
 )
 async def get_document_study_plan(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     lp: LearningPlatformService = Depends(get_service),
 ) -> DocumentStudyPlanSummary:
     """Return the study plan summary for a processed document."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -1093,11 +1169,11 @@ async def get_document_study_plan(
 )
 async def export_document_json(
     document_id: str,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
     lp: LearningPlatformService = Depends(get_service),
 ) -> DocumentExportResponse:
     """Export all pipeline results as JSON for a processed document."""
-    doc: Dict[str, Any] | None = await get_document(document_id)
+    doc: dict[str, Any] | None = await get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
 
@@ -1178,7 +1254,7 @@ def _validate_url_scheme(url: str) -> None:
 async def convert_url_to_pdf(
     course_id: int,
     request: URLRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> Response:
     """Scrape a URL with Playwright/Chromium and return the rendered PDF for review.
 
@@ -1252,7 +1328,7 @@ async def convert_url_to_pdf(
 async def confirm_url_pdf(
     course_id: int,
     request: URLPDFConfirmRequest,
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> DocumentUploadResponse:
     """Confirm a previously generated URL PDF and feed it into the pipeline.
 
@@ -1305,7 +1381,7 @@ async def confirm_url_pdf(
     storage_path = str(dest_path)
     doc_id = str(lp_doc_uuid_from_storage_path(storage_path))
 
-    existing: Dict[str, Any] | None = await get_document(doc_id)
+    existing: dict[str, Any] | None = await get_document(doc_id)
     if existing is not None:
         logger.info(
             "URL-PDF document '%s' already exists for course %d (doc_id=%s); returning existing",
@@ -1321,7 +1397,7 @@ async def confirm_url_pdf(
     # Remove from pending store (file is now in permanent storage)
     store.pop(request.temp_id)
 
-    doc: Dict[str, Any] = await create_document(
+    doc: dict[str, Any] = await create_document(
         doc_id=doc_id,
         filename=final_filename,
         storage_path=storage_path,
@@ -1330,6 +1406,11 @@ async def confirm_url_pdf(
     )
     await attach_document_to_course(course_id, doc_id)
     register_document(f"{course_id}/{final_filename}")
+    await _link_document_to_book_shelf(
+        course_id=course_id,
+        document_id=doc_id,
+        storage_path=storage_path,
+    )
 
     logger.info(
         "URL PDF confirmed and registered: course_id=%d doc_id=%s filename=%s url=%s",
@@ -1351,7 +1432,7 @@ async def confirm_url_pdf(
 async def ingest_url_as_document(
     course_id: int,
     request: URLIngestRequest,  # type: ignore[type-arg]
-    user: Dict[str, Any] = Depends(get_current_user),
+    user: dict[str, Any] = Depends(get_current_user),
 ) -> DocumentUploadResponse:
     """Store a URL as a document (source_type=\"url\") without a PDF round-trip.
 
@@ -1388,7 +1469,7 @@ async def ingest_url_as_document(
     storage_path = url_str
     doc_id = str(lp_doc_uuid_from_storage_path(storage_path))
 
-    existing: Dict[str, Any] | None = await get_document(doc_id)
+    existing: dict[str, Any] | None = await get_document(doc_id)
     if existing is not None:
         logger.info(
             "URL document already exists for course %d (doc_id=%s url=%s); returning existing",
@@ -1398,7 +1479,7 @@ async def ingest_url_as_document(
         )
         return DocumentUploadResponse(**existing)
 
-    doc: Dict[str, Any] = await create_document(
+    doc: dict[str, Any] = await create_document(
         doc_id=doc_id,
         filename=final_filename,
         storage_path=storage_path,
@@ -1407,6 +1488,11 @@ async def ingest_url_as_document(
         source_type="url",
     )
     await attach_document_to_course(course_id, doc_id)
+    await _link_document_to_book_shelf(
+        course_id=course_id,
+        document_id=doc_id,
+        storage_path=storage_path,
+    )
 
     # Enqueue for LP processing (source == abs_path == URL)
     try:

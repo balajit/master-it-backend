@@ -25,6 +25,7 @@ from learning_platform.presentation.mappers.learning_experience import (
     create_learning_experience,
 )
 from learning_platform.presentation.models import StudyExperience
+
 from services.lp_results import lp_doc_uuid_from_external_id
 
 logger: logging.Logger = logging.getLogger(__name__)

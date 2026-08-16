@@ -619,8 +619,9 @@ class TestCourseStudyPlan:
         assert payload["metadata"]["display_hint"] == "word_bank"
 
     def test_content_item_union_accepts_form_area(self) -> None:
-        from schemas import ContentItem
         from pydantic import TypeAdapter
+
+        from schemas import ContentItem
 
         adapter = TypeAdapter(ContentItem)
         parsed = adapter.validate_python(
@@ -652,9 +653,9 @@ class TestAddCourse:
 
         captured: dict[str, Any] = {}
 
-        async def _fake_create_book_shelf(course_id: int, title: str) -> None:
-            captured["course_id"] = course_id
-            captured["title"] = title
+        async def _fake_create_lp_course(**kwargs: Any) -> None:
+            captured["course_id"] = kwargs.get("course_id")
+            captured["title"] = kwargs.get("title")
 
         async def _run():
             with (
@@ -665,8 +666,8 @@ class TestAddCourse:
                 ),
                 patch.object(
                     courses_router,
-                    "_create_book_shelf",
-                    side_effect=_fake_create_book_shelf,
+                    "_create_lp_course",
+                    side_effect=_fake_create_lp_course,
                 ),
             ):
                 async with httpx.AsyncClient(
@@ -710,7 +711,7 @@ class TestAddCourse:
                 ),
                 patch.object(
                     courses_router,
-                    "_create_book_shelf",
+                    "_create_lp_course",
                     side_effect=_boom,
                 ),
             ):
@@ -733,11 +734,12 @@ class TestAddCourse:
         assert resp.json()["id"] == 43
 
     def test_create_book_shelf_writes_row_directly(self) -> None:
-        from routers import courses as courses_router
-        from database.repositories.courses import course_id_to_uuid
         from learning_platform.infrastructure.persistence.models.book import (
             BookShelfRow,
         )
+
+        from database.repositories.courses import course_id_to_uuid
+        from routers import courses as courses_router
 
         added: list[Any] = []
 
@@ -789,3 +791,188 @@ class TestAddCourse:
 
         assert str(course_id_to_uuid(1)) == "00000000-0000-0000-0000-000000000001"
         assert str(course_id_to_uuid(42)) == "00000000-0000-0000-0000-000000000042"
+
+    def test_create_lp_course_writes_both_rows_in_one_transaction(self) -> None:
+        from learning_platform.infrastructure.persistence.models.book import BookShelfRow
+        from learning_platform.infrastructure.persistence.models.course import CourseRow
+
+        from database.repositories.courses import course_id_to_uuid
+        from routers import courses as courses_router
+
+        added: list[Any] = []
+        entered = [0]
+        committed = [0]
+
+        class _FakeSession:
+            def add(self, row: Any) -> None:
+                added.append(row)
+
+            async def commit(self) -> None:
+                committed[0] += 1
+
+        class _FakeCtx:
+            def __init__(self, s: _FakeSession) -> None:
+                self._s = s
+
+            async def __aenter__(self) -> _FakeSession:
+                entered[0] += 1
+                return self._s
+
+            async def __aexit__(self, *args: Any) -> None:
+                return None
+
+        fake = _FakeSession()
+
+        def _factory() -> _FakeCtx:
+            return _FakeCtx(fake)
+
+        async def _run():
+            with patch(
+                "learning_platform.api.deps.get_session_factory",
+                return_value=_factory,
+            ):
+                await courses_router._create_lp_course(
+                    course_id=42,
+                    title="T",
+                    description="D",
+                    number_of_credits=3,
+                    difficulty="beginner",
+                    status="OPEN",
+                    owner_id=1,
+                )
+
+        asyncio.run(_run())
+
+        assert entered[0] == 1
+        assert committed[0] == 1
+        assert len(added) == 2
+        assert isinstance(added[0], CourseRow)
+        assert isinstance(added[1], BookShelfRow)
+        assert added[0].id == course_id_to_uuid(42)
+        assert added[1].course_id == added[0].id
+        assert added[1].course_id is added[0].id
+        assert added[0].title == "T"
+        assert added[0].description == "D"
+        assert added[0].number_of_credits == 3
+        assert added[1].name == "T"
+
+    def test_create_lp_course_best_effort_does_not_raise(self) -> None:
+        from routers import courses as courses_router
+
+        class _FakeSession:
+            def add(self, row: Any) -> None:
+                pass
+
+            async def commit(self) -> None:
+                raise RuntimeError("commit boom")
+
+        class _FakeCtx:
+            def __init__(self, s: _FakeSession) -> None:
+                self._s = s
+
+            async def __aenter__(self) -> _FakeSession:
+                return self._s
+
+            async def __aexit__(self, *args: Any) -> None:
+                return None
+
+        def _factory() -> _FakeCtx:
+            return _FakeCtx(_FakeSession())
+
+        async def _run():
+            with patch(
+                "learning_platform.api.deps.get_session_factory",
+                return_value=_factory,
+            ):
+                await courses_router._create_lp_course(
+                    course_id=99,
+                    title="X",
+                    description="",
+                    number_of_credits=0,
+                    difficulty="beginner",
+                    status="OPEN",
+                    owner_id=1,
+                )
+
+        # Should not propagate
+        asyncio.run(_run())
+
+    def test_add_course_posts_lp_course(self, app, mock_user):
+        from routers import courses as courses_router
+
+        self._mock_deps(app, mock_user)
+
+        captured: dict[str, Any] = {}
+
+        async def _fake_create_lp_course(**kwargs: Any) -> None:
+            captured.update(kwargs)
+
+        async def _run():
+            with (
+                patch(
+                    "routers.courses.create_course",
+                    new_callable=AsyncMock,
+                    return_value=99,
+                ),
+                patch.object(
+                    courses_router,
+                    "_create_lp_course",
+                    side_effect=_fake_create_lp_course,
+                ),
+            ):
+                async with httpx.AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://test"
+                ) as client:
+                    return await client.post(
+                        "/api/courses",
+                        json={
+                            "title": "Physics 101",
+                            "description": "Intro",
+                            "number_of_credits": 4,
+                            "difficulty": "beginner",
+                            "status": "OPEN",
+                        },
+                    )
+
+        resp = asyncio.run(_run())
+        assert resp.status_code == 201
+        assert resp.json()["id"] == 99
+        assert captured["course_id"] == 99
+        assert captured["title"] == "Physics 101"
+        assert captured["description"] == "Intro"
+        assert captured["number_of_credits"] == 4
+
+    def test_add_course_survives_lp_course_failure(self, app, mock_user):
+        from routers import courses as courses_router
+
+        self._mock_deps(app, mock_user)
+
+        async def _boom(*args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("lp unavailable")
+
+        async def _run():
+            with (
+                patch(
+                    "routers.courses.create_course",
+                    new_callable=AsyncMock,
+                    return_value=100,
+                ),
+                patch.object(courses_router, "_create_lp_course", side_effect=_boom),
+            ):
+                async with httpx.AsyncClient(
+                    transport=ASGITransport(app=app), base_url="http://test"
+                ) as client:
+                    return await client.post(
+                        "/api/courses",
+                        json={
+                            "title": "Biology 101",
+                            "description": "Intro",
+                            "number_of_credits": 3,
+                            "difficulty": "beginner",
+                            "status": "OPEN",
+                        },
+                    )
+
+        resp = asyncio.run(_run())
+        assert resp.status_code == 201
+        assert resp.json()["id"] == 100

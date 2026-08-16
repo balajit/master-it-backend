@@ -3,10 +3,10 @@ import json
 
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from learning_platform.agentic_ops.mcp_server.full_triage_reporting_service import (
+from learning_platform.agentic_ops.mcp_server.open_bao import get_effective_db_url
+from learning_platform.agentic_ops.reporting.full_triage_reporting_service import (
     FullTreeTriageReportingService,
 )
-from learning_platform.agentic_ops.mcp_server.open_bao import get_effective_db_url
 
 
 async def main():

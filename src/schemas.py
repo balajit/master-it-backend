@@ -2,12 +2,11 @@ from __future__ import annotations
 
 import enum
 from datetime import datetime
-from typing import Annotated, Any, List, Literal, Optional, Union
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, EmailStr, Field, model_validator
-
 from learning_platform.presentation.models import ContentNode
+from pydantic import BaseModel, EmailStr, Field, model_validator
 
 
 class TokenPayload(BaseModel):
@@ -61,7 +60,7 @@ class Course(BaseModel):
 
 class GrantPermission(BaseModel):
     role_name: str
-    permission_names: List[str]
+    permission_names: list[str]
 
 
 class CreatePermission(BaseModel):
@@ -84,7 +83,7 @@ class UserProfile(BaseModel):
     picture_url: str
     phone: str
     auth_provider: str
-    roles: List[Role]
+    roles: list[Role]
 
 
 class Document(BaseModel):
@@ -114,7 +113,7 @@ class FontMetadata(BaseModel):
 
 
 class TextRunStyleMetadata(BaseModel):
-    font: Optional[FontMetadata] = None
+    font: FontMetadata | None = None
     baseline_shift: float = 0.0
     language: str = ""
     metadata: dict[str, Any] = Field(default_factory=dict)
@@ -123,7 +122,7 @@ class TextRunStyleMetadata(BaseModel):
 class TextRunMetadata(BaseModel):
     text: str = ""
     link_target: str = ""
-    style: Optional[TextRunStyleMetadata] = None
+    style: TextRunStyleMetadata | None = None
 
 
 class BlockStyleMetadata(BaseModel):
@@ -136,49 +135,49 @@ class BlockStyleMetadata(BaseModel):
     border_color: str = ""
     border_width: float = 0.0
     padding: float = 0.0
-    font: Optional[FontMetadata] = None
+    font: FontMetadata | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class BaseItemMetadata(BaseModel):
-    label: Optional[str] = None
-    docling_parent_ref: Optional[str] = None
-    layout_line_id: Optional[str] = None
-    layout_block_index: Optional[int] = None
-    layout_line_index: Optional[int] = None
-    layout_span_count: Optional[int] = None
-    layout_origin: Optional[str] = None
-    semantic_origin: Optional[str] = None
-    relation_method: Optional[str] = None
-    relation_confidence: Optional[float] = None
-    question_group_id: Optional[str] = None
-    sequence_index: Optional[int] = None
-    resolved_section_heading: Optional[str] = None
-    resolved_parent_ref: Optional[str] = None
-    semantic_node_type: Optional[str] = None
-    semantic_match_score: Optional[float] = None
-    display_hint: Optional[str] = None
+    label: str | None = None
+    docling_parent_ref: str | None = None
+    layout_line_id: str | None = None
+    layout_block_index: int | None = None
+    layout_line_index: int | None = None
+    layout_span_count: int | None = None
+    layout_origin: str | None = None
+    semantic_origin: str | None = None
+    relation_method: str | None = None
+    relation_confidence: float | None = None
+    question_group_id: str | None = None
+    sequence_index: int | None = None
+    resolved_section_heading: str | None = None
+    resolved_parent_ref: str | None = None
+    semantic_node_type: str | None = None
+    semantic_match_score: float | None = None
+    display_hint: str | None = None
 
 
 class TextItemMetadata(BaseItemMetadata):
-    source_offset: Optional[int] = None
-    source_length: Optional[int] = None
-    semantic_type: Optional[str] = None
-    exercise_type: Optional[str] = None
-    option_count: Optional[int] = None
-    numbered_item: Optional[int] = None
-    has_fill_in_blanks: Optional[bool] = None
-    fill_in_blank_ids: List[int] = Field(default_factory=list)
-    blank_span_positions: List[int] = Field(default_factory=list)
-    checkbox_state: Optional[str] = None
-    text_runs: List[TextRunMetadata] = Field(default_factory=list)
+    source_offset: int | None = None
+    source_length: int | None = None
+    semantic_type: str | None = None
+    exercise_type: str | None = None
+    option_count: int | None = None
+    numbered_item: int | None = None
+    has_fill_in_blanks: bool | None = None
+    fill_in_blank_ids: list[int] = Field(default_factory=list)
+    blank_span_positions: list[int] = Field(default_factory=list)
+    checkbox_state: str | None = None
+    text_runs: list[TextRunMetadata] = Field(default_factory=list)
 
 
 class HeadingItemMetadata(BaseItemMetadata):
-    number: Optional[str] = None
-    heading_level: Optional[int] = None
-    node_level: Optional[int] = None
-    text_runs: List[TextRunMetadata] = Field(default_factory=list)
+    number: str | None = None
+    heading_level: int | None = None
+    node_level: int | None = None
+    text_runs: list[TextRunMetadata] = Field(default_factory=list)
 
 
 class ImageItemMetadata(BaseItemMetadata):
@@ -194,13 +193,13 @@ class ImageItemMetadata(BaseItemMetadata):
 
 
 class TableItemMetadata(BaseItemMetadata):
-    row_count: Optional[int] = None
-    column_count: Optional[int] = None
+    row_count: int | None = None
+    column_count: int | None = None
 
 
 class EquationItemMetadata(BaseItemMetadata):
-    is_block: Optional[bool] = None
-    has_mathml: Optional[bool] = None
+    is_block: bool | None = None
+    has_mathml: bool | None = None
 
 
 class CodeItemMetadata(BaseItemMetadata):
@@ -209,17 +208,17 @@ class CodeItemMetadata(BaseItemMetadata):
 
 
 class ListItemMetadata(BaseItemMetadata):
-    list_style: Optional[str] = None
-    item_count: Optional[int] = None
-    checked_count: Optional[int] = None
-    unchecked_count: Optional[int] = None
-    item_text_runs: List[List[TextRunMetadata]] = Field(default_factory=list)
+    list_style: str | None = None
+    item_count: int | None = None
+    checked_count: int | None = None
+    unchecked_count: int | None = None
+    item_text_runs: list[list[TextRunMetadata]] = Field(default_factory=list)
 
 
 class QuestionOptionMetadata(BaseModel):
     label: str = ""
     text: str = ""
-    is_correct: Optional[bool] = None
+    is_correct: bool | None = None
     explanation: str = ""
 
 
@@ -231,34 +230,34 @@ class QuestionBlankMetadata(BaseModel):
 
 
 class QuestionStatementMetadata(BaseModel):
-    number: Optional[int] = None
+    number: int | None = None
     text: str = ""
-    expected_answer: Optional[bool] = None
+    expected_answer: bool | None = None
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
 class QuestionItemMetadata(BaseItemMetadata):
-    semantic_type: Optional[str] = None
-    question_signal: Optional[str] = None
-    numbered_item: Optional[int] = None
-    statement_count: Optional[int] = None
-    has_fill_in_blanks: Optional[bool] = None
-    fill_in_blank_ids: List[int] = Field(default_factory=list)
-    blank_span_positions: List[int] = Field(default_factory=list)
-    checkbox_state: Optional[str] = None
+    semantic_type: str | None = None
+    question_signal: str | None = None
+    numbered_item: int | None = None
+    statement_count: int | None = None
+    has_fill_in_blanks: bool | None = None
+    fill_in_blank_ids: list[int] = Field(default_factory=list)
+    blank_span_positions: list[int] = Field(default_factory=list)
+    checkbox_state: str | None = None
 
 
 class PageMetadata(BaseModel):
-    source_node_ids: List[str] = Field(default_factory=list)
-    docling_labels: List[str] = Field(default_factory=list)
+    source_node_ids: list[str] = Field(default_factory=list)
+    docling_labels: list[str] = Field(default_factory=list)
     docling_label_counts: dict[str, int] = Field(default_factory=dict)
-    docling_parent_refs: List[str] = Field(default_factory=list)
-    ocr_enabled: Optional[bool] = None
-    pdf_document_class: Optional[str] = None
-    hybrid_enabled: Optional[bool] = None
-    layout_pages: Optional[int] = None
-    semantic_candidates: Optional[int] = None
-    second_pass_reasons: List[str] = Field(default_factory=list)
+    docling_parent_refs: list[str] = Field(default_factory=list)
+    ocr_enabled: bool | None = None
+    pdf_document_class: str | None = None
+    hybrid_enabled: bool | None = None
+    layout_pages: int | None = None
+    semantic_candidates: int | None = None
+    second_pass_reasons: list[str] = Field(default_factory=list)
 
 
 class TextItem(BaseModel):
@@ -267,8 +266,8 @@ class TextItem(BaseModel):
     order: int = 0
     content: str = ""
     level: int = 0
-    bbox: Optional[dict[str, float]] = None
-    style: Optional[BlockStyleMetadata] = None
+    bbox: dict[str, float] | None = None
+    style: BlockStyleMetadata | None = None
     metadata: TextItemMetadata = Field(default_factory=TextItemMetadata)
 
 
@@ -278,8 +277,8 @@ class HeadingItem(BaseModel):
     order: int = 0
     content: str = ""
     level: int = 1
-    bbox: Optional[dict[str, float]] = None
-    style: Optional[BlockStyleMetadata] = None
+    bbox: dict[str, float] | None = None
+    style: BlockStyleMetadata | None = None
     metadata: HeadingItemMetadata = Field(default_factory=HeadingItemMetadata)
 
 
@@ -288,8 +287,8 @@ class ImageItem(BaseModel):
     id: str
     order: int = 0
     data: str = ""  # base64-encoded
-    caption: Optional[str] = None
-    bbox: Optional[dict[str, float]] = None
+    caption: str | None = None
+    bbox: dict[str, float] | None = None
     metadata: ImageItemMetadata = Field(default_factory=ImageItemMetadata)
 
 
@@ -297,11 +296,11 @@ class TableItem(BaseModel):
     type: Literal["table"] = "table"
     id: str
     order: int = 0
-    caption: Optional[str] = None
-    headers: List[str] = Field(default_factory=list)
-    rows: List[List[str]] = Field(default_factory=list)
-    bbox: Optional[dict[str, float]] = None
-    style: Optional[BlockStyleMetadata] = None
+    caption: str | None = None
+    headers: list[str] = Field(default_factory=list)
+    rows: list[list[str]] = Field(default_factory=list)
+    bbox: dict[str, float] | None = None
+    style: BlockStyleMetadata | None = None
     metadata: TableItemMetadata = Field(default_factory=TableItemMetadata)
 
 
@@ -310,8 +309,8 @@ class EquationItem(BaseModel):
     id: str
     order: int = 0
     latex: str = ""
-    label: Optional[str] = None
-    bbox: Optional[dict[str, float]] = None
+    label: str | None = None
+    bbox: dict[str, float] | None = None
     metadata: EquationItemMetadata = Field(default_factory=EquationItemMetadata)
 
 
@@ -320,8 +319,8 @@ class CodeItem(BaseModel):
     id: str
     order: int = 0
     content: str = ""
-    language: Optional[str] = None
-    bbox: Optional[dict[str, float]] = None
+    language: str | None = None
+    bbox: dict[str, float] | None = None
     metadata: CodeItemMetadata = Field(default_factory=CodeItemMetadata)
 
 
@@ -330,9 +329,9 @@ class ListItem(BaseModel):
     id: str
     order: int = 0
     ordered: bool = False
-    items: List[str] = Field(default_factory=list)
-    bbox: Optional[dict[str, float]] = None
-    style: Optional[BlockStyleMetadata] = None
+    items: list[str] = Field(default_factory=list)
+    bbox: dict[str, float] | None = None
+    style: BlockStyleMetadata | None = None
     metadata: ListItemMetadata = Field(default_factory=ListItemMetadata)
 
 
@@ -340,9 +339,9 @@ class FormAreaItem(BaseModel):
     type: Literal["form_area"] = "form_area"
     id: str
     order: int = 0
-    items: List[str] = Field(default_factory=list)
-    bbox: Optional[dict[str, float]] = None
-    style: Optional[BlockStyleMetadata] = None
+    items: list[str] = Field(default_factory=list)
+    bbox: dict[str, float] | None = None
+    style: BlockStyleMetadata | None = None
     metadata: BaseItemMetadata = Field(default_factory=BaseItemMetadata)
 
 
@@ -352,14 +351,14 @@ class QuestionItem(BaseModel):
     order: int = 0
     question_type: str = "unknown"
     content: str = ""
-    options: List[QuestionOptionMetadata] = Field(default_factory=list)
-    blanks: List[QuestionBlankMetadata] = Field(default_factory=list)
-    statements: List[QuestionStatementMetadata] = Field(default_factory=list)
+    options: list[QuestionOptionMetadata] = Field(default_factory=list)
+    blanks: list[QuestionBlankMetadata] = Field(default_factory=list)
+    statements: list[QuestionStatementMetadata] = Field(default_factory=list)
     solution: str = ""
     explanation: str = ""
     points: float = 0.0
-    bbox: Optional[dict[str, float]] = None
-    style: Optional[BlockStyleMetadata] = None
+    bbox: dict[str, float] | None = None
+    style: BlockStyleMetadata | None = None
     metadata: QuestionItemMetadata = Field(default_factory=QuestionItemMetadata)
 
 
@@ -383,7 +382,7 @@ class Page(BaseModel):
     id: str
     page_number: int = 0
     order: int = 0
-    items: List[ContentItem] = Field(default_factory=list)
+    items: list[ContentItem] = Field(default_factory=list)
     metadata: PageMetadata = Field(default_factory=PageMetadata)
 
 
@@ -393,9 +392,9 @@ class Lesson(BaseModel):
     id: str
     title: str = ""
     order: int = 0
-    pages: List[Page] = []
-    lesson_id: Optional[int] = None  # master-it LessonModel.id; None if not provisioned
-    unit_id: Optional[int] = None  # master-it UnitModel.id; None if not provisioned
+    pages: list[Page] = []
+    lesson_id: int | None = None  # master-it LessonModel.id; None if not provisioned
+    unit_id: int | None = None  # master-it UnitModel.id; None if not provisioned
 
 
 class Chapter(BaseModel):
@@ -404,8 +403,8 @@ class Chapter(BaseModel):
     id: str
     title: str = ""
     order: int = 0
-    lessons: List[Lesson] = []
-    unit_id: Optional[int] = None  # master-it UnitModel.id for this chapter's content
+    lessons: list[Lesson] = []
+    unit_id: int | None = None  # master-it UnitModel.id for this chapter's content
 
 
 class CourseStudyPlanDocument(BaseModel):
@@ -413,7 +412,7 @@ class CourseStudyPlanDocument(BaseModel):
 
     document_id: str
     document_name: str = ""
-    chapters: List[Chapter] = []
+    chapters: list[Chapter] = []
 
 
 class CourseStudyPlanResponse(BaseModel):
@@ -421,8 +420,8 @@ class CourseStudyPlanResponse(BaseModel):
 
     course_id: int
     course_title: str = ""
-    documents: List[CourseStudyPlanDocument] = []
-    chapters: List[Chapter] = Field(
+    documents: list[CourseStudyPlanDocument] = []
+    chapters: list[Chapter] = Field(
         default_factory=list,
         description="DEPRECATED: use documents[].chapters instead",
         deprecated=True,
@@ -570,9 +569,9 @@ class SectionDetailResponse(BaseModel):
     display_order: int
     created_at: str
     updated_at: str
-    lessons: List[LessonCrudResponse] = []
-    practices: List[PracticeCrudResponse] = []
-    quizzes: List[QuizCrudResponse] = []
+    lessons: list[LessonCrudResponse] = []
+    practices: list[PracticeCrudResponse] = []
+    quizzes: list[QuizCrudResponse] = []
 
 
 # ── V1 API ─────────────────────────────────────────────────────────────────
@@ -584,12 +583,12 @@ class V1ErrorResponse(BaseModel):
 
 
 class PracticeSubmitRequest(BaseModel):
-    answers: List[int] = []
+    answers: list[int] = []
     score: float = 0.0
 
 
 class QuizSubmitRequest(BaseModel):
-    answers: List[int] = []
+    answers: list[int] = []
     score: float = 0.0
 
 
@@ -687,8 +686,8 @@ class GoalResponse(BaseModel):
     id: UUID
     title: str
     description: str = ""  # TODO: derive from db column once added
-    score: Optional[float] = None
-    completed_at: Optional[str] = None
+    score: float | None = None
+    completed_at: str | None = None
     status: ProgressStatus = ProgressStatus.NOT_STARTED
     activity_type: str = "quiz"  # TODO: derive from db column once added
     locked: bool = False
@@ -705,9 +704,9 @@ class LessonResponse(BaseModel):
     duration_label: str = ""  # e.g. "5 min", "1 hr 10 min" — computed, not stored
     order: int
     status: ProgressStatus = ProgressStatus.NOT_STARTED
-    completed_at: Optional[str] = None
+    completed_at: str | None = None
     sidebar_status: str = "not_started"  # "completed" | "in_progress" | "not_started"
-    content: List[ContentNode] = []
+    content: list[ContentNode] = []
     has_notes: bool = False
     has_flashcards: bool = False
 
@@ -734,7 +733,7 @@ class PracticeResponse(BaseModel):
 class ProgressSquareResponse(BaseModel):
     """A single square in the progress grid."""
 
-    id: Union[int, UUID]
+    id: int | UUID
     title: str
     section_id: int
     section_title: str
@@ -748,7 +747,7 @@ class ProgressResponse(BaseModel):
     total: int = 0
     completed: int = 0
     mastered_pct: float = 0.0
-    squares: List[ProgressSquareResponse] = []
+    squares: list[ProgressSquareResponse] = []
 
 
 class SectionResponse(BaseModel):
@@ -758,9 +757,9 @@ class SectionResponse(BaseModel):
     title: str
     estimated_minutes: int
     order: int
-    lessons: List[LessonResponse] = []
-    practices: List[PracticeResponse] = []
-    goals: List[GoalResponse] = []
+    lessons: list[LessonResponse] = []
+    practices: list[PracticeResponse] = []
+    goals: list[GoalResponse] = []
 
 
 class UnitResponse(BaseModel):
@@ -774,7 +773,7 @@ class UnitResponse(BaseModel):
     about: str
     total_lessons: int = 0  # count of all lessons across all sections
     total_minutes: int = 0  # sum of all lesson duration_minutes
-    sections: List[SectionResponse] = []
+    sections: list[SectionResponse] = []
     has_notes: bool = False
     has_flashcards: bool = False
 
@@ -799,8 +798,8 @@ class UnitSummary(BaseModel):
 class ResumeResponse(BaseModel):
     """The lesson to resume for a given course — most recently accessed."""
 
-    lesson_id: Optional[int] = None  # None if the user has no progress in this course
-    unit_id: Optional[int] = None  # The unit that contains the lesson
+    lesson_id: int | None = None  # None if the user has no progress in this course
+    unit_id: int | None = None  # The unit that contains the lesson
 
 
 # ── Enrollment ──────────────────────────────────────────────────────────────
@@ -814,7 +813,7 @@ class EnrollRequest(BaseModel):
     Leave None when the course content already exists in the learning hierarchy.
     """
 
-    source_document_id: Optional[str] = None
+    source_document_id: str | None = None
 
 
 class EnrollResponse(BaseModel):
@@ -846,8 +845,8 @@ class NoteCreate(BaseModel):
     """Create a user note attached to exactly one unit or lesson."""
 
     content: str
-    unit_id: Optional[UUID] = None
-    lesson_id: Optional[UUID] = None
+    unit_id: UUID | None = None
+    lesson_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_target(self) -> NoteCreate:
@@ -864,10 +863,10 @@ class NoteUpdate(BaseModel):
 class NoteResponse(BaseModel):
     id: UUID
     content: str
-    unit_id: Optional[UUID] = None
-    lesson_id: Optional[UUID] = None
+    unit_id: UUID | None = None
+    lesson_id: UUID | None = None
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
 
 
 # ── Flashcards ───────────────────────────────────────────────────────────────
@@ -883,9 +882,9 @@ class FlashcardCreate(BaseModel):
     front: str
     back: str
     scope: Literal["user", "course"]
-    course_id: Optional[int] = None
-    unit_id: Optional[UUID] = None
-    lesson_id: Optional[UUID] = None
+    course_id: int | None = None
+    unit_id: UUID | None = None
+    lesson_id: UUID | None = None
 
     @model_validator(mode="after")
     def validate_scope_and_target(self) -> FlashcardCreate:
@@ -908,8 +907,8 @@ class FlashcardCreate(BaseModel):
 class FlashcardUpdate(BaseModel):
     """Update front and/or back of a flashcard. At least one field required."""
 
-    front: Optional[str] = None
-    back: Optional[str] = None
+    front: str | None = None
+    back: str | None = None
 
     @model_validator(mode="after")
     def validate_at_least_one(self) -> FlashcardUpdate:
@@ -922,14 +921,14 @@ class FlashcardResponse(BaseModel):
     id: UUID
     front: str
     back: str
-    user_id: Optional[int] = None
+    user_id: int | None = None
     created_by: int
-    course_id: Optional[int] = None
-    unit_id: Optional[UUID] = None
-    lesson_id: Optional[UUID] = None
+    course_id: int | None = None
+    unit_id: UUID | None = None
+    lesson_id: UUID | None = None
     is_generated: bool
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
 
 
 class FlashcardGenerateRequest(BaseModel):
@@ -955,7 +954,7 @@ class FlashcardRequestResponse(BaseModel):
     target_id: UUID
     status: str
     created_at: datetime
-    updated_at: Optional[datetime] = None
+    updated_at: datetime | None = None
 
 
 # ── Response schemas for OpenAPI spec completeness ───────────────────────────
@@ -968,7 +967,7 @@ class TokenResponse(BaseModel):
 
 class GrantPermissionResponse(BaseModel):
     message: str
-    permissions: List[str]
+    permissions: list[str]
 
 
 class MessageResponse(BaseModel):
@@ -977,9 +976,9 @@ class MessageResponse(BaseModel):
 
 class UserProgressResponse(BaseModel):
     user_id: int
-    lessons: List[UserLessonProgressResponse]
-    practices: List[UserPracticeProgressResponse]
-    quizzes: List[UserQuizProgressResponse]
+    lessons: list[UserLessonProgressResponse]
+    practices: list[UserPracticeProgressResponse]
+    quizzes: list[UserQuizProgressResponse]
 
 
 class DiagnosisRequest(BaseModel):
@@ -1171,7 +1170,7 @@ class DocumentProcessRun(BaseModel):
     error_message: str | None = None
     created_at: str = ""
     updated_at: str = ""
-    stages: List[DocumentProcessStage] = Field(default_factory=list)
+    stages: list[DocumentProcessStage] = Field(default_factory=list)
 
 
 class DocumentProcessStartResponse(BaseModel):
@@ -1184,7 +1183,7 @@ class DocumentProcessStartResponse(BaseModel):
     can_retry: bool
     message: str
     latest_process_run: DocumentProcessRun
-    process_runs: List[DocumentProcessRun] = Field(default_factory=list)
+    process_runs: list[DocumentProcessRun] = Field(default_factory=list)
     book_pipeline: DocumentBookProcess | None = None
 
 
@@ -1210,7 +1209,7 @@ class DocumentUnitsResponse(BaseModel):
     """Response for GET /api/documents/{document_id}/units."""
 
     doc_id: str
-    units: List[DocumentUnit]
+    units: list[DocumentUnit]
     count: int
 
 
@@ -1227,7 +1226,7 @@ class DocumentConceptsResponse(BaseModel):
     """Response for GET /api/documents/{document_id}/concepts."""
 
     doc_id: str
-    concepts: List[DocumentConcept]
+    concepts: list[DocumentConcept]
     total_concepts: int
     total_relationships: int
 
@@ -1247,7 +1246,7 @@ class DocumentExportResponse(BaseModel):
 
     doc_id: str
     export_dir: str
-    files: List[str]
+    files: list[str]
 
 
 # ── URL-to-PDF schemas ────────────────────────────────────────────────────────
@@ -1276,7 +1275,7 @@ class URLPDFConfirmRequest(BaseModel):
     """
 
     temp_id: str
-    filename: Optional[str] = None  # if None, the derived slug is used
+    filename: str | None = None  # if None, the derived slug is used
 
 
 class URLIngestRequest(BaseModel):
@@ -1287,5 +1286,5 @@ class URLIngestRequest(BaseModel):
     """
 
     url: str
-    filename: Optional[str] = None
+    filename: str | None = None
     walk_child_pages: bool = True

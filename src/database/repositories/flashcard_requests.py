@@ -7,7 +7,7 @@ that a long-running LLM generation is only ever kicked off once per target.
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, Optional, Tuple
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select
@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database.models import UserFlashcardsRequestModel
 from database.session import engine
 
-ACTIVE_STATUSES: Tuple[str, ...] = ("pending", "in_progress")
+ACTIVE_STATUSES: tuple[str, ...] = ("pending", "in_progress")
 
 # A request that has not been touched within this window is treated as
 # abandoned (e.g. the process crashed mid-generation or an exception escaped
@@ -37,7 +37,7 @@ def _stale_cutoff(stale_after_seconds: int) -> datetime:
     return datetime.now(timezone.utc) - timedelta(seconds=stale_after_seconds)
 
 
-def _request_to_dict(request: UserFlashcardsRequestModel) -> Dict[str, Any]:
+def _request_to_dict(request: UserFlashcardsRequestModel) -> dict[str, Any]:
     return {
         "request_id": request.id,
         "user_id": request.user_id,
@@ -61,7 +61,7 @@ def _is_stale(request: UserFlashcardsRequestModel, stale_after_seconds: int) -> 
 
 async def get_active_flashcards_request(
     scope: str, target_id: UUID, stale_after_seconds: int = STALE_AFTER_SECONDS
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Return the in-flight generation request for a target, if any.
 
     A request is only considered in-flight while it is ``pending``/``in_progress``
@@ -91,7 +91,7 @@ async def create_flashcards_request(
     target_id: UUID,
     user_id: int,
     stale_after_seconds: int = STALE_AFTER_SECONDS,
-) -> Tuple[Dict[str, Any], bool]:
+) -> tuple[dict[str, Any], bool]:
     """Atomically create an in-flight generation request.
 
     Returns ``(request, created)``. If another active request already exists
@@ -162,7 +162,7 @@ async def _expire_stale_requests(
 
 async def complete_flashcards_request(
     request_id: UUID, status: str
-) -> Optional[Dict[str, Any]]:
+) -> dict[str, Any] | None:
     """Mark a request as completed or failed."""
     async with AsyncSession(engine) as session:
         result = await session.execute(

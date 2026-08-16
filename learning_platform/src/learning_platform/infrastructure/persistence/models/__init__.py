@@ -29,6 +29,7 @@ from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRelationshipRow,
     ConceptRow,
 )
+from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.document import CanonicalDocumentRow
 from learning_platform.infrastructure.persistence.models.document_image import DocumentImageRow
 from learning_platform.infrastructure.persistence.models.document_process import DocumentProcessRow
@@ -72,6 +73,7 @@ __all__ = [
     "DocumentImageRow",
     "ConceptRelationshipRow",
     "ConceptRow",
+    "CourseRow",
     "DocumentProcessRow",
     "GraphEdgeRow",
     "GraphNodeRow",

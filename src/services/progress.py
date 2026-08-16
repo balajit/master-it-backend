@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional, Sequence
+from collections.abc import Sequence
+from typing import Any
 
 from schemas import (
     GoalResponse,
@@ -14,13 +15,12 @@ from schemas import (
     SectionResponse,
 )
 
-
 # ── Status Determination ────────────────────────────────────────────────────
 
 
 def determine_lesson_status(
-    progress: Optional[Dict[str, Any]],
-    locked_ids: Optional[set[int]] = None,
+    progress: dict[str, Any] | None,
+    locked_ids: set[int] | None = None,
 ) -> ProgressStatus:
     """Determine the status of a lesson from its progress record."""
     if locked_ids and progress and progress["lesson_id"] in locked_ids:
@@ -35,9 +35,9 @@ def determine_lesson_status(
 
 
 def determine_practice_status(
-    progress: Optional[Dict[str, Any]],
+    progress: dict[str, Any] | None,
     required_correct: int = 0,
-    locked_ids: Optional[set[int]] = None,
+    locked_ids: set[int] | None = None,
 ) -> ProgressStatus:
     """Determine the status of a practice activity from its progress record."""
     if locked_ids and progress and progress["practice_id"] in locked_ids:
@@ -56,8 +56,8 @@ def determine_practice_status(
 
 
 def determine_quiz_status(
-    progress: Optional[Dict[str, Any]],
-    locked_ids: Optional[set[int]] = None,
+    progress: dict[str, Any] | None,
+    locked_ids: set[int] | None = None,
     passing_score: float = 70.0,
 ) -> ProgressStatus:
     """Determine the status of a quiz from its progress record."""
@@ -74,10 +74,10 @@ def determine_quiz_status(
 
 
 def merge_lesson_status(
-    lessons: List[Dict[str, Any]],
-    progress_map: Dict[int, Dict[str, Any]],
-    locked_ids: Optional[set[int]] = None,
-) -> List[LessonResponse]:
+    lessons: list[dict[str, Any]],
+    progress_map: dict[int, dict[str, Any]],
+    locked_ids: set[int] | None = None,
+) -> list[LessonResponse]:
     """Merge progress status into lesson data, returning clean LessonResponse list."""
     from services.learning import format_duration  # avoid circular at module level
 
@@ -102,10 +102,10 @@ def merge_lesson_status(
 
 
 def merge_practice_status(
-    practices: List[Dict[str, Any]],
-    progress_map: Dict[int, Dict[str, Any]],
-    locked_ids: Optional[set[int]] = None,
-) -> List[PracticeResponse]:
+    practices: list[dict[str, Any]],
+    progress_map: dict[int, dict[str, Any]],
+    locked_ids: set[int] | None = None,
+) -> list[PracticeResponse]:
     """Merge progress status into practice data, returning clean PracticeResponse list."""
     result: list[PracticeResponse] = []
     for practice in practices:
@@ -140,11 +140,11 @@ def merge_practice_status(
 
 
 def merge_quiz_status(
-    quizzes: List[Dict[str, Any]],
-    progress_map: Dict[int, Dict[str, Any]],
-    locked_ids: Optional[set[int]] = None,
+    quizzes: list[dict[str, Any]],
+    progress_map: dict[int, dict[str, Any]],
+    locked_ids: set[int] | None = None,
     passing_score: float = 70.0,
-) -> List[GoalResponse]:
+) -> list[GoalResponse]:
     """Merge progress status into quiz data, returning clean GoalResponse list."""
     result: list[GoalResponse] = []
     for quiz in quizzes:
@@ -169,7 +169,7 @@ def merge_quiz_status(
 
 def _count_statuses(
     sections: Sequence[SectionResponse],
-) -> Dict[ProgressStatus, int]:
+) -> dict[ProgressStatus, int]:
     """Count items per status across all sections."""
     counts: dict[ProgressStatus, int] = {s: 0 for s in ProgressStatus}
     for sec in sections:
@@ -250,7 +250,7 @@ def stats(sections: Sequence[SectionResponse]) -> ProgressResponse:
 
 def progress_squares(
     sections: Sequence[SectionResponse],
-) -> List[ProgressSquareResponse]:
+) -> list[ProgressSquareResponse]:
     """Build the progress squares shown in the UI grid."""
     squares: list[ProgressSquareResponse] = []
     for sec in sections:

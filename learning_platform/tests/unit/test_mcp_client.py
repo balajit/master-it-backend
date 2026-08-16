@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from uuid import UUID
 
 import pytest
 from mcp_types import CallToolResult, TextContent
@@ -11,6 +12,10 @@ from learning_platform.agentic_ops.mcp.client import (
     parse_tool_result_payload,
     unwrap_tool_payload,
 )
+
+ACTION_ID = UUID("11111111-1111-1111-1111-111111111111")
+PROCESS_ID_A = UUID("00000000-0000-0000-0000-000000000007")
+PROCESS_ID_B = UUID("00000000-0000-0000-0000-000000000008")
 
 
 def _tool_result(
@@ -86,13 +91,13 @@ def test_unwrap_tool_payload_returns_input_when_not_wrapped() -> None:
 
 async def test_prepare_delete_document_process_runs_uses_mcp_tool_call() -> None:
     expected_payload = {
-        "action_id": "a1",
+        "action_id": str(ACTION_ID),
         "action_type": "delete_document_process_runs",
         "status": "prepared",
         "precheck_passed": True,
-        "requested_ids": [7, 8],
-        "target_process_ids": [7],
-        "missing_process_ids": [8],
+        "requested_ids": [str(PROCESS_ID_A), str(PROCESS_ID_B)],
+        "target_process_ids": [str(PROCESS_ID_A)],
+        "missing_process_ids": [str(PROCESS_ID_B)],
         "affected_row_count": 3,
         "affected_file_count": 1,
         "integrity_hash": "abc123",
@@ -105,7 +110,7 @@ async def test_prepare_delete_document_process_runs_uses_mcp_tool_call() -> None
     ) -> dict[str, object]:
         assert tool_name == "ops.prepare_delete_document_process_runs"
         assert arguments == {
-            "process_ids": [7, 8],
+            "process_ids": [str(PROCESS_ID_A), str(PROCESS_ID_B)],
             "reason": "cleanup stale runs",
             "requested_by": "qa-user",
         }
@@ -114,24 +119,24 @@ async def test_prepare_delete_document_process_runs_uses_mcp_tool_call() -> None
     client._invoke_tool = _invoke_tool_stub  # type: ignore[method-assign]
 
     result = await client.prepare_delete_document_process_runs(
-        process_ids=[7, 8],
+        process_ids=[PROCESS_ID_A, PROCESS_ID_B],
         reason="cleanup stale runs",
         requested_by="qa-user",
     )
 
-    assert result.action_id == "a1"
-    assert result.requested_ids == [7, 8]
-    assert result.target_process_ids == [7]
-    assert result.missing_process_ids == [8]
+    assert result.action_id == ACTION_ID
+    assert result.requested_ids == [PROCESS_ID_A, PROCESS_ID_B]
+    assert result.target_process_ids == [PROCESS_ID_A]
+    assert result.missing_process_ids == [PROCESS_ID_B]
 
 
 async def test_execute_delete_document_process_runs_uses_mcp_tool_call() -> None:
     expected_payload = {
-        "action_id": "a1",
+        "action_id": str(ACTION_ID),
         "action_type": "delete_document_process_runs",
         "status": "applied",
-        "deleted_process_ids": [7],
-        "missing_process_ids": [8],
+        "deleted_process_ids": [str(PROCESS_ID_A)],
+        "missing_process_ids": [str(PROCESS_ID_B)],
         "deleted_pipeline_log_count": 2,
         "affected_row_count": 3,
         "affected_file_count": 1,
@@ -144,7 +149,7 @@ async def test_execute_delete_document_process_runs_uses_mcp_tool_call() -> None
     ) -> dict[str, object]:
         assert tool_name == "ops.execute_delete_document_process_runs"
         assert arguments == {
-            "action_id": "a1",
+            "action_id": str(ACTION_ID),
             "requested_by": "qa-user",
         }
         return expected_payload
@@ -152,19 +157,19 @@ async def test_execute_delete_document_process_runs_uses_mcp_tool_call() -> None
     client._invoke_tool = _invoke_tool_stub  # type: ignore[method-assign]
 
     result = await client.execute_delete_document_process_runs(
-        action_id="a1",
+        action_id=str(ACTION_ID),
         requested_by="qa-user",
     )
 
     assert result.status == "applied"
-    assert result.deleted_process_ids == [7]
-    assert result.missing_process_ids == [8]
+    assert result.deleted_process_ids == [PROCESS_ID_A]
+    assert result.missing_process_ids == [PROCESS_ID_B]
     assert result.deleted_pipeline_log_count == 2
 
 
 async def test_rollback_agent_action_uses_mcp_tool_call() -> None:
     expected_payload = {
-        "action_id": "a1",
+        "action_id": str(ACTION_ID),
         "action_type": "delete_document_process_runs",
         "status": "rolled_back",
         "restored_row_count": 3,
@@ -177,7 +182,7 @@ async def test_rollback_agent_action_uses_mcp_tool_call() -> None:
     ) -> dict[str, object]:
         assert tool_name == "ops.rollback_agent_action"
         assert arguments == {
-            "action_id": "a1",
+            "action_id": str(ACTION_ID),
             "requested_by": "qa-user",
             "reason": "undo accidental delete",
         }
@@ -186,7 +191,7 @@ async def test_rollback_agent_action_uses_mcp_tool_call() -> None:
     client._invoke_tool = _invoke_tool_stub  # type: ignore[method-assign]
 
     result = await client.rollback_agent_action(
-        action_id="a1",
+        action_id=str(ACTION_ID),
         requested_by="qa-user",
         reason="undo accidental delete",
     )
@@ -197,7 +202,7 @@ async def test_rollback_agent_action_uses_mcp_tool_call() -> None:
 
 async def test_cancel_agent_action_uses_mcp_tool_call() -> None:
     expected_payload = {
-        "action_id": "a1",
+        "action_id": str(ACTION_ID),
         "action_type": "delete_document_process_runs",
         "status": "canceled",
         "canceled_at": None,
@@ -209,7 +214,7 @@ async def test_cancel_agent_action_uses_mcp_tool_call() -> None:
     ) -> dict[str, object]:
         assert tool_name == "ops.cancel_agent_action"
         assert arguments == {
-            "action_id": "a1",
+            "action_id": str(ACTION_ID),
             "requested_by": "qa-user",
             "reason": "operator canceled",
         }
@@ -218,7 +223,7 @@ async def test_cancel_agent_action_uses_mcp_tool_call() -> None:
     client._invoke_tool = _invoke_tool_stub  # type: ignore[method-assign]
 
     result = await client.cancel_agent_action(
-        action_id="a1",
+        action_id=str(ACTION_ID),
         requested_by="qa-user",
         reason="operator canceled",
     )

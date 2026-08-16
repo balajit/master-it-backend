@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import os
-from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -10,14 +9,6 @@ from fastapi.openapi.utils import get_openapi
 
 load_dotenv()
 
-from database import init_db
-from routers.courses import router as courses_router
-from routers.documents import router as documents_router
-from routers.learning import router as learning_router
-from routers.mapping import router as mapping_router
-from routers.triage import router as triage_router
-from routers.users import router as users_router
-from routers.v1 import router as v1_router
 from learning_platform.api.app import (
     get_lp_app,
     start_agent_poller,
@@ -27,6 +18,15 @@ from learning_platform.api.app import (
     stop_book_poller,
     stop_poller,
 )
+
+from database import init_db
+from routers.courses import router as courses_router
+from routers.documents import router as documents_router
+from routers.learning import router as learning_router
+from routers.mapping import router as mapping_router
+from routers.triage import router as triage_router
+from routers.users import router as users_router
+from routers.v1 import router as v1_router
 from services.pending_pdfs import cleanup_pending_pdfs_task
 
 app = FastAPI(title="Master It API")
@@ -84,7 +84,7 @@ app.include_router(v1_router)
 app.include_router(triage_router)
 
 # Background task handle for graceful shutdown
-_cleanup_task: Optional[asyncio.Task] = None
+_cleanup_task: asyncio.Task | None = None
 
 
 @app.on_event("startup")

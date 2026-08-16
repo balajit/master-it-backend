@@ -8,6 +8,14 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from learning_platform.infrastructure.persistence.models.base import Base
+from learning_platform.infrastructure.persistence.models.book import (
+    BookShelfDocumentRow,
+    BookShelfRow,
+)
+from learning_platform.infrastructure.persistence.models.course import CourseRow
+from learning_platform.infrastructure.persistence.models.document import (
+    CanonicalDocumentRow,
+)
 from learning_platform.infrastructure.persistence.repositories.annotation import (
     AnnotationRepository,
 )
@@ -262,6 +270,49 @@ class TestDocumentRepository:
         assert loaded.source == "updated.pdf"
         assert loaded.title == "Updated"
 
+    async def test_save_document_merges_with_upload_placeholder_row(
+        self, session: AsyncSession
+    ) -> None:
+        """The pipeline's save_document hydrates the upload-time placeholder
+        lp_documents row in place, preserving its id so the
+        lp_book_shelf_documents FK link stays valid."""
+        doc_id = _make_doc_id()
+        shelf_id = uuid.uuid4()
+
+        session.add(
+            CanonicalDocumentRow(
+                id=doc_id,
+                source="uploads/1/notes.pdf",
+                source_type=None,
+                title="",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        session.add(BookShelfDocumentRow(book_shelf_id=shelf_id, document_id=doc_id))
+        await session.commit()
+
+        doc = _make_document(doc_id)
+        doc.source = "uploads/1/notes.pdf"
+        repo = DocumentRepository(session)
+        await repo.save_document(doc, doc_id=doc_id, source_type="pdf")
+
+        loaded = await repo.find_document(doc_id)
+        assert loaded is not None
+        assert loaded.source == "uploads/1/notes.pdf"
+        assert loaded.title == "Test"
+        assert len(loaded.nodes) == 1
+
+        row = await session.get(CanonicalDocumentRow, doc_id)
+        assert row is not None
+        assert row.id == doc_id
+        assert row.source_type == "pdf"
+
+        link = await session.get(
+            BookShelfDocumentRow, {"book_shelf_id": shelf_id, "document_id": doc_id}
+        )
+        assert link is not None
+
 
 class TestDocumentProcessRepository:
     async def test_delete_entries_by_ids_removes_process_rows_and_pipeline_logs(
@@ -304,12 +355,13 @@ class TestDocumentProcessRepository:
         )
         await session.flush()
 
+        missing_id = uuid.uuid4()
         deleted_ids, not_found_ids, deleted_log_count = await repo.delete_entries_by_ids(
-            [row_2.id, row_1.id, row_2.id, 999999]
+            [row_2.id, row_1.id, row_2.id, missing_id]
         )
 
-        assert deleted_ids == [row_1.id, row_2.id]
-        assert not_found_ids == [999999]
+        assert deleted_ids == sorted([row_1.id, row_2.id])
+        assert not_found_ids == [missing_id]
         assert deleted_log_count == 3
         assert await repo.find_by_id(row_1.id) is None
         assert await repo.find_by_id(row_2.id) is None
@@ -435,11 +487,12 @@ class TestDocumentProcessRepository:
         )
         await session.flush()
 
-        entries = await repo.list_entries_by_ids([row_2.id, 999999, row_1.id, row_2.id])
+        missing_id = uuid.uuid4()
+        entries = await repo.list_entries_by_ids([row_2.id, missing_id, row_1.id, row_2.id])
         logs = await repo.list_pipeline_logs_by_process_ids([row_2.id, row_1.id, row_2.id])
 
-        assert [entry.id for entry in entries] == [row_1.id, row_2.id]
-        assert [log.document_process_id for log in logs] == [row_1.id, row_2.id]
+        assert [entry.id for entry in entries] == sorted([row_1.id, row_2.id])
+        assert sorted(log.document_process_id for log in logs) == sorted([row_1.id, row_2.id])
 
 
 class TestReviewerRunRepositories:
@@ -682,3 +735,72 @@ class TestStudyPlanRepository:
         count = await repo.delete_by_document(doc_id)
         assert count == 1
         assert await repo.find_by_document(doc_id) is None
+
+
+# ── BookRepository ───────────────────────────────────────────────────────────
+
+
+class TestBookRepository:
+    async def test_save_book_resolves_book_shelf_id_from_link_table(
+        self, session: AsyncSession
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.book import (
+            BookRepository,
+        )
+        from learning_platform.models.book import CanonicalBook
+
+        doc_id = _make_doc_id()
+        course_id = uuid.uuid4()
+        shelf_id = uuid.uuid4()
+
+        session.add(CourseRow(id=course_id, title="Math 101"))
+        session.add(BookShelfRow(id=shelf_id, name="Math", course_id=course_id))
+        session.add(
+            CanonicalDocumentRow(
+                id=doc_id,
+                source="uploads/1/notes.pdf",
+                title="",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        session.add(BookShelfDocumentRow(book_shelf_id=shelf_id, document_id=doc_id))
+        await session.commit()
+
+        repo = BookRepository(session)
+        await repo.save_book(CanonicalBook(document_id=doc_id, title="Notes"))
+
+        loaded = await repo.find_by_document(doc_id)
+        assert loaded is not None
+        assert loaded.book_shelf_id == shelf_id
+
+    async def test_save_book_keeps_model_book_shelf_id_without_link(
+        self, session: AsyncSession
+    ) -> None:
+        from learning_platform.infrastructure.persistence.repositories.book import (
+            BookRepository,
+        )
+        from learning_platform.models.book import CanonicalBook
+
+        doc_id = _make_doc_id()
+        shelf_id = uuid.uuid4()
+
+        session.add(
+            CanonicalDocumentRow(
+                id=doc_id,
+                source="uploads/1/notes.pdf",
+                title="",
+                metadata_json={},
+                nodes_json=[],
+            )
+        )
+        await session.commit()
+
+        repo = BookRepository(session)
+        await repo.save_book(
+            CanonicalBook(document_id=doc_id, title="Notes", book_shelf_id=shelf_id)
+        )
+
+        loaded = await repo.find_by_document(doc_id)
+        assert loaded is not None
+        assert loaded.book_shelf_id == shelf_id

@@ -14,6 +14,8 @@ from learning_platform.infrastructure.persistence.models.book import (
     BookItemRow,
     BookLessonRow,
     BookPageRow,
+    BookRow,
+    BookShelfDocumentRow,
 )
 from learning_platform.models.book import (
     BookChapter,
@@ -51,6 +53,36 @@ class BookRepository:
     async def save_book(self, book: CanonicalBook) -> None:
         """Persist a full CanonicalBook, replacing any existing book for
         the same document_id."""
+        # book_shelf_id is authoritative from the lp_book_shelf_documents
+        # association row; fall back to the model value when no link exists.
+        book_shelf_id = book.book_shelf_id
+        if book_shelf_id is None:
+            book_shelf_id = await self._find_book_shelf_id(book.document_id)
+
+        # Upsert lp_books row. The book row must be flushed before any
+        # lp_book_chapter rows referencing lp_books.id are inserted since
+        # book_id is a real FK to lp_books.
+        existing_book = await self._find_book_row(book.document_id)
+        if existing_book is not None and existing_book.id == book.id:
+            existing_book.title = book.title
+            existing_book.metadata_json = book.metadata or None
+            existing_book.book_shelf_id = book_shelf_id
+            await self._session.flush()
+        else:
+            if existing_book is not None:
+                # Id changed — PK replacement requires delete + insert.
+                await self._session.delete(existing_book)
+                await self._session.flush()
+            book_row = BookRow(
+                id=book.id,
+                document_id=book.document_id,
+                book_shelf_id=book_shelf_id,
+                title=book.title,
+                metadata_json=book.metadata or None,
+            )
+            self._session.add(book_row)
+            await self._session.flush()
+
         # Delete existing book for this document (cascade deletes children)
         existing = await self._find_chapter_rows(book.document_id)
         for row in existing:
@@ -61,6 +93,7 @@ class BookRepository:
             chapter_row = BookChapterRow(
                 id=chapter.id,
                 document_id=book.document_id,
+                book_id=book.id,
                 unit_id=chapter.unit_id,
                 title=chapter.title,
                 order=chapter.order,
@@ -109,8 +142,9 @@ class BookRepository:
 
     async def find_by_document(self, document_id: UUID) -> CanonicalBook | None:
         """Load the full CanonicalBook for a document."""
+        book_row = await self._find_book_row(document_id)
         chapter_rows = await self._find_chapter_rows(document_id)
-        if not chapter_rows:
+        if not chapter_rows and book_row is None:
             return None
 
         chapter_ids = [chapter.id for chapter in chapter_rows]
@@ -164,6 +198,15 @@ class BookRepository:
                 )
             )
 
+        if book_row is not None:
+            return CanonicalBook(
+                id=book_row.id,
+                document_id=document_id,
+                book_shelf_id=book_row.book_shelf_id,
+                title=book_row.title,
+                chapters=chapters,
+                metadata=book_row.metadata_json or {},
+            )
         return CanonicalBook(document_id=document_id, chapters=chapters)
 
     async def find_chapters_by_document(self, document_id: UUID) -> list[BookChapter]:
@@ -215,6 +258,18 @@ class BookRepository:
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    async def _find_book_row(self, document_id: UUID) -> BookRow | None:
+        stmt = select(BookRow).where(BookRow.document_id == document_id)
+        result = await self._session.execute(stmt)
+        return result.scalars().first()
+
+    async def _find_book_shelf_id(self, document_id: UUID) -> UUID | None:
+        stmt = select(BookShelfDocumentRow.book_shelf_id).where(
+            BookShelfDocumentRow.document_id == document_id
+        )
+        result = await self._session.execute(stmt)
+        return result.scalar_one_or_none()
 
     async def _find_chapter_rows(self, document_id: UUID) -> list[BookChapterRow]:
         stmt = select(BookChapterRow).where(BookChapterRow.document_id == document_id)

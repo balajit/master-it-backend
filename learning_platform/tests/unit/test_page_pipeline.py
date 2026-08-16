@@ -8,9 +8,11 @@ from __future__ import annotations
 
 from uuid import uuid4
 
-from learning_platform.models.annotation import DefinitionAnnotation
+from learning_platform.models.annotation import DefinitionAnnotation, KeyTermAnnotation
+from learning_platform.models.concept import ConceptCategory
 from learning_platform.models.document import (
     CanonicalDocument,
+    Definition,
     DocumentMetadata,
     DocumentNode,
     Heading,
@@ -21,10 +23,9 @@ from learning_platform.models.document import (
     TextRun,
 )
 from learning_platform.models.page_context import PageContext, build_page_contexts
+from learning_platform.stages.concept_extractor.annotation_strategy import AnnotationStrategy
 from learning_platform.stages.concept_extractor.extractor import ConceptExtractor
-from learning_platform.stages.concept_extractor.text_strategy import (
-    TextPatternStrategy,
-)
+from learning_platform.stages.concept_extractor.text_strategy import RuleBasedConceptExtractor
 from learning_platform.stages.enricher.engine import EnrichmentEngine
 from learning_platform.stages.enricher.semantic import SemanticEnricher
 from learning_platform.stages.unit_builder.builder import LearningUnitBuilder
@@ -319,22 +320,25 @@ class TestPageAwareConceptExtraction:
         )
         doc = _doc(p1)
         pages = build_page_contexts(doc)
+        pages[0].annotations.append(KeyTermAnnotation(node_id=p1.id, term="energy concepts"))
 
-        extractor = ConceptExtractor([TextPatternStrategy()])
+        extractor = ConceptExtractor([AnnotationStrategy()])
         concept_map = extractor.extract_pages(pages, units=[])
 
         assert hasattr(concept_map, "concepts")
         assert hasattr(concept_map, "relationships")
+        assert len(concept_map.concepts) >= 1
 
-    def test_concepts_from_page_text(self) -> None:
+    def test_concepts_from_page_annotations(self) -> None:
         p1 = _para(
             "Learning objective: master the concept of thermodynamics",
             page=1,
         )
         doc = _doc(p1)
         pages = build_page_contexts(doc)
+        pages[0].annotations.append(KeyTermAnnotation(node_id=p1.id, term="thermodynamics"))
 
-        extractor = ConceptExtractor([TextPatternStrategy()])
+        extractor = ConceptExtractor([AnnotationStrategy()])
         concept_map = extractor.extract_pages(pages, units=[])
 
         names = [c.name.lower() for c in concept_map.concepts]
@@ -352,62 +356,77 @@ class TestPageAwareConceptExtraction:
         doc = _doc(p1, p2)
         pages = build_page_contexts(doc)
 
-        extractor = ConceptExtractor([TextPatternStrategy()])
+        for page in pages:
+            page.annotations.append(
+                KeyTermAnnotation(node_id=page.nodes[0].id, term="energy transformation")
+            )
+
+        extractor = ConceptExtractor([AnnotationStrategy()])
         concept_map = extractor.extract_pages(pages, units=[])
 
-        # Same text on both pages → deduplicated to one concept
+        # Same term on both pages → deduplicated to one concept
         energy_concepts = [
             c for c in concept_map.concepts if "energy transformation" in c.name.lower()
         ]
-        assert len(energy_concepts) <= 1
-        if energy_concepts:
-            # Mention count should reflect both pages
-            assert energy_concepts[0].mention_count >= 1
+        assert len(energy_concepts) == 1
+        # Mention count should reflect both pages
+        assert energy_concepts[0].mention_count == 2
 
     def test_empty_pages(self) -> None:
-        extractor = ConceptExtractor([TextPatternStrategy()])
+        extractor = ConceptExtractor([AnnotationStrategy()])
         concept_map = extractor.extract_pages([], units=[])
 
         assert concept_map.concepts == []
 
     def test_pages_without_text(self) -> None:
         pages = [PageContext(page_number=1, nodes=[], page_text="")]
-        extractor = ConceptExtractor([TextPatternStrategy()])
+        extractor = ConceptExtractor([AnnotationStrategy()])
         concept_map = extractor.extract_pages(pages, units=[])
 
         assert concept_map.concepts == []
 
 
 # ──────────────────────────────────────────────────────────────────────────────
-# Tests: TextPatternStrategy.extract_from_text
+# Tests: RuleBasedConceptExtractor over page-derived documents
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-class TestTextPatternStrategyPageAware:
-    """Test the page-aware TextPatternStrategy methods."""
+class TestRuleBasedExtractionOnPages:
+    """Test the rule-based extractor against page-derived documents."""
 
-    def test_extract_from_text(self) -> None:
-        strategy = TextPatternStrategy()
-        text = "Step 1: Open the application. Step 2: Configure settings."
-        concepts = strategy.extract_from_text(text)
+    def test_rule_detected_from_page_text(self) -> None:
+        p1 = _para("Rule: Always check your work.", page=1)
+        doc = _doc(p1)
 
-        assert len(concepts) >= 1
-        assert any(c.category.value == "process" for c in concepts)
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        rules = [c for c in cmap.concepts if c.category == ConceptCategory.RULE]
+        assert len(rules) >= 1
 
-    def test_extract_from_text_empty(self) -> None:
-        strategy = TextPatternStrategy()
-        concepts = strategy.extract_from_text("")
+    def test_process_detected_from_page_text(self) -> None:
+        p1 = _para("Step 1: Open the application.", page=1)
+        doc = _doc(p1)
 
-        assert concepts == []
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        processes = [c for c in cmap.concepts if c.category == ConceptCategory.PROCESS]
+        assert len(processes) >= 1
 
-    def test_extract_from_text_with_source_ids(self) -> None:
-        strategy = TextPatternStrategy()
-        nid = uuid4()
-        text = "Step 1: First action"
-        concepts = strategy.extract_from_text(text, source_node_ids=[nid])
+    def test_definition_node_from_page(self) -> None:
+        d = DocumentNode(
+            content=Definition(term="force", definition="a push"),
+            page=1,
+        )
+        doc = _doc(d)
 
-        for c in concepts:
-            assert nid in c.source_node_ids
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        defs = [c for c in cmap.concepts if c.category == ConceptCategory.DEFINITION]
+        assert len(defs) == 1
+        assert defs[0].name == "force"
+
+    def test_empty_page_text(self) -> None:
+        doc = _doc()
+
+        cmap = RuleBasedConceptExtractor().extract(doc, [], [])
+        assert cmap.concepts == []
 
 
 # ──────────────────────────────────────────────────────────────────────────────

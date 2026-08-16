@@ -15,6 +15,15 @@ _poller: FilePoller | None = None
 _book_poller: BookProcessPoller | None = None
 _agent_poller: AgentProcessPoller | None = None
 
+import logging
+from learning_platform.core.logging_setup import init_logging
+
+# 1. Run logging setup ONCE at startup before importing/running app routes
+init_logging()
+
+# 2. Initialize FastAPI or app runner
+logger = logging.getLogger(__name__)
+logger.info("Application starting up...")
 
 async def start_poller() -> None:
     """Start the file poller if not already running."""
@@ -103,9 +112,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         ),
         version="0.1.0",
         debug=settings.debug,
-        docs_url="/docs",
-        redoc_url="/redoc",
-        openapi_url="/openapi.json",
+        docs_url="/lp/docs",
+        redoc_url="/lp/redoc",
+        openapi_url="/lp/openapi.json",
     )
     app.state.settings = settings
 
@@ -114,12 +123,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(
         documents.router,
-        prefix="/api/documents",
+        prefix="/lp/api/documents",
         tags=["documents"],
     )
     app.include_router(
         courses.router,
-        prefix="/api/courses",
+        prefix="/lp/api/courses",
         tags=["courses"],
     )
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -30,7 +30,7 @@ def _now() -> str:
 # ── Enrollment ──────────────────────────────────────────────────────────────
 
 
-async def get_enrollment(user_id: int, course_id: int) -> Optional[Dict[str, Any]]:
+async def get_enrollment(user_id: int, course_id: int) -> dict[str, Any] | None:
     """Return the enrollment record if it exists, else None."""
     async with AsyncSession(engine) as session:
         row = (
@@ -55,7 +55,7 @@ async def get_enrollment(user_id: int, course_id: int) -> Optional[Dict[str, Any
         }
 
 
-async def create_enrollment(user_id: int, course_id: int) -> Dict[str, Any]:
+async def create_enrollment(user_id: int, course_id: int) -> dict[str, Any]:
     """Insert a new enrollment row and return it."""
     now = _now()
     async with AsyncSession(engine) as session:
@@ -75,7 +75,7 @@ async def create_enrollment(user_id: int, course_id: int) -> Dict[str, Any]:
     }
 
 
-async def list_course_enrollments(course_id: int) -> List[Dict[str, Any]]:
+async def list_course_enrollments(course_id: int) -> list[dict[str, Any]]:
     """Return all enrollments for a course."""
     async with AsyncSession(engine) as session:
         rows = (
@@ -104,7 +104,7 @@ async def list_course_enrollments(course_id: int) -> List[Dict[str, Any]]:
 
 
 async def batch_init_lesson_progress(
-    rows: List[Dict[str, Any]],
+    rows: list[dict[str, Any]],
 ) -> int:
     """Bulk-insert lesson progress rows.  ON CONFLICT DO NOTHING — never
     overwrites existing progress so re-enrollment is safe.
@@ -127,7 +127,7 @@ async def batch_init_lesson_progress(
 
 
 async def batch_init_practice_progress(
-    rows: List[Dict[str, Any]],
+    rows: list[dict[str, Any]],
 ) -> int:
     """Bulk-insert practice progress rows.  ON CONFLICT DO NOTHING.
 
@@ -147,7 +147,7 @@ async def batch_init_practice_progress(
 
 
 async def batch_init_quiz_progress(
-    rows: List[Dict[str, Any]],
+    rows: list[dict[str, Any]],
 ) -> int:
     """Bulk-insert quiz progress rows.  ON CONFLICT DO NOTHING.
 
@@ -172,7 +172,7 @@ async def batch_init_quiz_progress(
 async def create_section_unlock_override(
     user_id: int,
     section_id: int,
-    unlocked_by: Optional[int] = None,
+    unlocked_by: int | None = None,
 ) -> None:
     """Record that an instructor manually unlocked a section for a student."""
     now = _now()
@@ -199,7 +199,7 @@ async def create_section_unlock_override(
 
 async def get_section_lesson_progress(
     user_id: int, section_id: int
-) -> List[Dict[str, Any]]:
+) -> list[dict[str, Any]]:
     """Return all lesson progress rows for a user within a specific section.
 
     Used to determine whether a section is fully mastered (all lessons done).
@@ -268,7 +268,7 @@ async def unlock_section_items(user_id: int, section_id: int) -> int:
             .scalars()
             .all()
         )
-        lesson_ids: List[int] = [lesson.id for lesson in lessons]
+        lesson_ids: list[int] = [lesson.id for lesson in lessons]
 
         if lesson_ids:
             lesson_rows = [
@@ -303,7 +303,7 @@ async def unlock_section_items(user_id: int, section_id: int) -> int:
             .scalars()
             .all()
         )
-        practice_ids: List[uuid.UUID] = [p.id for p in practices]
+        practice_ids: list[uuid.UUID] = [p.id for p in practices]
 
         if practice_ids:
             practice_rows = [
@@ -338,7 +338,7 @@ async def unlock_section_items(user_id: int, section_id: int) -> int:
             .scalars()
             .all()
         )
-        quiz_ids: List[uuid.UUID] = [q.id for q in quizzes]
+        quiz_ids: list[uuid.UUID] = [q.id for q in quizzes]
 
         if quiz_ids:
             quiz_rows = [

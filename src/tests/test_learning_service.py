@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any
 from unittest.mock import AsyncMock, patch
 
 _src_dir: str = str(Path(__file__).resolve().parent.parent)
@@ -13,8 +13,8 @@ if _src_dir not in sys.path:
     sys.path.insert(0, _src_dir)
 
 from services.learning import (
-    get_unit_details,
     _study_page_cache,
+    get_unit_details,
     invalidate_study_page_cache,
 )
 
@@ -52,7 +52,7 @@ async def _reset_engine() -> None:
         pass
 
 
-MOCK_UNIT: Dict[str, Any] = {
+MOCK_UNIT: dict[str, Any] = {
     "id": 1,
     "course_id": 1,
     "title": "Unit 1",
@@ -62,7 +62,7 @@ MOCK_UNIT: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_SECTION: Dict[str, Any] = {
+MOCK_SECTION: dict[str, Any] = {
     "id": 10,
     "unit_id": 1,
     "title": "Section A",
@@ -72,7 +72,7 @@ MOCK_SECTION: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_LESSON: Dict[str, Any] = {
+MOCK_LESSON: dict[str, Any] = {
     "id": 100,
     "section_id": 10,
     "title": "Lesson 1",
@@ -83,7 +83,7 @@ MOCK_LESSON: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_PRACTICE: Dict[str, Any] = {
+MOCK_PRACTICE: dict[str, Any] = {
     "id": MOCK_PRACTICE_ID,
     "section_id": 10,
     "title": "Practice 1",
@@ -94,7 +94,7 @@ MOCK_PRACTICE: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_QUIZ: Dict[str, Any] = {
+MOCK_QUIZ: dict[str, Any] = {
     "id": MOCK_QUIZ_ID,
     "section_id": 10,
     "title": "Quiz 1",
@@ -104,14 +104,14 @@ MOCK_QUIZ: Dict[str, Any] = {
 
 
 def _patch_batch(
-    unit: Dict[str, Any] | None = MOCK_UNIT,
-    sections: List[Dict] | None = None,
-    lessons: List[Dict] | None = None,
-    practices: List[Dict] | None = None,
-    quizzes: List[Dict] | None = None,
-    lesson_progress: Dict[int, Dict] | None = None,
-    practice_progress: Dict[int, Dict] | None = None,
-    quiz_progress: Dict[int, Dict] | None = None,
+    unit: dict[str, Any] | None = MOCK_UNIT,
+    sections: list[dict] | None = None,
+    lessons: list[dict] | None = None,
+    practices: list[dict] | None = None,
+    quizzes: list[dict] | None = None,
+    lesson_progress: dict[int, dict] | None = None,
+    practice_progress: dict[int, dict] | None = None,
+    quiz_progress: dict[int, dict] | None = None,
 ):
     """Return a combined context manager that patches all batch functions."""
     from contextlib import ExitStack
@@ -310,7 +310,7 @@ class TestGetUnitDetails:
         assert result.sections[0].goals == []
 
     def test_multiple_sections_grouped_correctly(self):
-        sec2: Dict[str, Any] = {
+        sec2: dict[str, Any] = {
             "id": 20,
             "unit_id": 1,
             "title": "Section B",
@@ -319,7 +319,7 @@ class TestGetUnitDetails:
             "created_at": "2026-01-01T00:00:00",
             "updated_at": "2026-01-01T00:00:00",
         }
-        lesson_sec2: Dict[str, Any] = {
+        lesson_sec2: dict[str, Any] = {
             "id": 101,
             "section_id": 20,
             "title": "Lesson 2",

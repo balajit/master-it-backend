@@ -11,6 +11,7 @@ from learning_platform.infrastructure.persistence.models.book import (
     BookShelfDocumentRow,
     BookShelfRow,
 )
+from learning_platform.infrastructure.persistence.models.course import CourseRow
 from learning_platform.infrastructure.persistence.models.book_process import BookProcessRow
 from learning_platform.infrastructure.persistence.models.concept import (
     ConceptRelationshipRow,
@@ -57,9 +58,11 @@ class TestBase:
             "lp_book_process",
             "lp_book_shelf",
             "lp_book_shelf_documents",
+            "lp_books",
             "lp_checkpoints",
             "lp_concept_relationships",
             "lp_concepts",
+            "lp_courses",
             "lp_document_images",
             "lp_document_process",
             "lp_documents",
@@ -82,7 +85,27 @@ class TestBase:
         assert table_names == expected
 
     def test_total_table_count(self) -> None:
-        assert len(Base.metadata.tables) == 33
+        assert len(Base.metadata.tables) == 35
+
+
+class TestCourseRow:
+    def test_table_name(self) -> None:
+        assert CourseRow.__tablename__ == "lp_courses"
+
+    def test_construction(self) -> None:
+        row = CourseRow(
+            id=uuid.uuid4(),
+            title="Intro to Testing",
+            description="A test course",
+            number_of_credits=3,
+            difficulty="beginner",
+            status="OPEN",
+            owner_id=1,
+        )
+        assert row.title == "Intro to Testing"
+        assert row.description == "A test course"
+        assert row.status == "OPEN"
+        assert row.number_of_credits == 3
 
 
 class TestBookShelfRow:
@@ -98,6 +121,16 @@ class TestBookShelfRow:
         assert row.name == "Math 101"
         assert row.course_id is not None
 
+    def test_foreign_key_to_courses(self) -> None:
+        table = BookShelfRow.__table__
+        fk_by_target = {fk.target_fullname: fk for fk in table.foreign_keys}
+        assert "lp_courses.id" in fk_by_target
+        assert fk_by_target["lp_courses.id"].ondelete == "CASCADE"
+        col = table.c.course_id
+        assert len(col.foreign_keys) == 1
+        assert col.nullable is False
+        assert col.index is True
+
 
 class TestBookShelfDocumentRow:
     def test_table_name(self) -> None:
@@ -106,7 +139,7 @@ class TestBookShelfDocumentRow:
     def test_composite_primary_key(self) -> None:
         table = BookShelfDocumentRow.__table__
         pk_columns = [col.name for col in table.primary_key.columns]
-        assert pk_columns == ["shelf_id", "document_id"]
+        assert pk_columns == ["book_shelf_id", "document_id"]
 
     def test_foreign_keys_cascade(self) -> None:
         table = BookShelfDocumentRow.__table__
@@ -116,10 +149,10 @@ class TestBookShelfDocumentRow:
 
     def test_construction(self) -> None:
         row = BookShelfDocumentRow(
-            shelf_id=uuid.uuid4(),
+            book_shelf_id=uuid.uuid4(),
             document_id=uuid.uuid4(),
         )
-        assert row.shelf_id is not None
+        assert row.book_shelf_id is not None
         assert row.document_id is not None
 
 

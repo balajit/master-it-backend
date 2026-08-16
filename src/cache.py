@@ -7,7 +7,7 @@ Thread-safe via GIL for CPython; sufficient for single-worker FastAPI.
 from __future__ import annotations
 
 import time
-from typing import Any, Generic, Optional, TypeVar
+from typing import Any, Generic, TypeVar
 
 T = TypeVar("T")
 
@@ -32,7 +32,7 @@ class TTLCache(Generic[T]):
 
     # ── public API ──────────────────────────────────────────────────────
 
-    def get(self, key: str) -> Optional[T]:
+    def get(self, key: str) -> T | None:
         """Return cached value if present and not expired, else ``None``."""
         entry = self._store.get(key)
         if entry is None:

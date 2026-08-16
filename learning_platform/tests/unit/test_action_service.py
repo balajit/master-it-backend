@@ -70,7 +70,7 @@ async def test_prepare_execute_and_rollback_delete_document_process_runs() -> No
 
         assert prepare.status == "prepared"
         assert prepare.precheck_passed is True
-        assert prepare.target_process_ids == [row_1_id, row_2_id]
+        assert prepare.target_process_ids == sorted([row_1_id, row_2_id])
 
         execute = await service.execute_delete_document_process_runs(
             request=ExecuteDeleteDocumentProcessRunsRequest(
@@ -80,7 +80,7 @@ async def test_prepare_execute_and_rollback_delete_document_process_runs() -> No
         )
 
         assert execute.status == "applied"
-        assert execute.deleted_process_ids == [row_1_id, row_2_id]
+        assert execute.deleted_process_ids == sorted([row_1_id, row_2_id])
         assert execute.deleted_pipeline_log_count == 2
 
         async with session_factory() as session:

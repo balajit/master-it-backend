@@ -11,10 +11,9 @@ import asyncio
 import sys
 import time
 from pathlib import Path
-from typing import Any, Dict, List
-from uuid import UUID
+from typing import Any
 from unittest.mock import AsyncMock, patch
-
+from uuid import UUID
 
 _src_dir: str = str(Path(__file__).resolve().parent.parent)
 if _src_dir not in sys.path:
@@ -54,7 +53,7 @@ MOCK_QUIZ_ID: UUID = UUID(int=2)
 
 # ── Fixtures ────────────────────────────────────────────────────────────────
 
-MOCK_UNIT: Dict[str, Any] = {
+MOCK_UNIT: dict[str, Any] = {
     "id": 1,
     "course_id": 1,
     "title": "Unit 1",
@@ -64,7 +63,7 @@ MOCK_UNIT: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_SECTION_A: Dict[str, Any] = {
+MOCK_SECTION_A: dict[str, Any] = {
     "id": 10,
     "unit_id": 1,
     "title": "Section A",
@@ -74,7 +73,7 @@ MOCK_SECTION_A: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_SECTION_B: Dict[str, Any] = {
+MOCK_SECTION_B: dict[str, Any] = {
     "id": 20,
     "unit_id": 1,
     "title": "Section B",
@@ -84,7 +83,7 @@ MOCK_SECTION_B: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_LESSON: Dict[str, Any] = {
+MOCK_LESSON: dict[str, Any] = {
     "id": 100,
     "section_id": 10,
     "title": "Lesson 1",
@@ -95,7 +94,7 @@ MOCK_LESSON: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_LESSON_B: Dict[str, Any] = {
+MOCK_LESSON_B: dict[str, Any] = {
     "id": 101,
     "section_id": 20,
     "title": "Lesson 2",
@@ -106,7 +105,7 @@ MOCK_LESSON_B: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_PRACTICE: Dict[str, Any] = {
+MOCK_PRACTICE: dict[str, Any] = {
     "id": MOCK_PRACTICE_ID,
     "section_id": 10,
     "title": "Practice 1",
@@ -117,7 +116,7 @@ MOCK_PRACTICE: Dict[str, Any] = {
     "updated_at": "2026-01-01T00:00:00",
 }
 
-MOCK_QUIZ: Dict[str, Any] = {
+MOCK_QUIZ: dict[str, Any] = {
     "id": MOCK_QUIZ_ID,
     "section_id": 10,
     "title": "Quiz 1",
@@ -127,14 +126,14 @@ MOCK_QUIZ: Dict[str, Any] = {
 
 
 def _patch_batch(
-    unit: Dict[str, Any] | None = MOCK_UNIT,
-    sections: List[Dict] | None = None,
-    lessons: List[Dict] | None = None,
-    practices: List[Dict] | None = None,
-    quizzes: List[Dict] | None = None,
-    lesson_progress: Dict[Any, Dict] | None = None,
-    practice_progress: Dict[Any, Dict] | None = None,
-    quiz_progress: Dict[Any, Dict] | None = None,
+    unit: dict[str, Any] | None = MOCK_UNIT,
+    sections: list[dict] | None = None,
+    lessons: list[dict] | None = None,
+    practices: list[dict] | None = None,
+    quizzes: list[dict] | None = None,
+    lesson_progress: dict[Any, dict] | None = None,
+    practice_progress: dict[Any, dict] | None = None,
+    quiz_progress: dict[Any, dict] | None = None,
 ) -> Any:
     """Return a combined context manager that patches all batch functions."""
     from contextlib import ExitStack
@@ -1063,9 +1062,9 @@ class TestMergeQuizStatus:
 
 def _make_section(
     section_id: int = 1,
-    lessons: List[LessonResponse] | None = None,
-    practices: List[PracticeResponse] | None = None,
-    goals: List[GoalResponse] | None = None,
+    lessons: list[LessonResponse] | None = None,
+    practices: list[PracticeResponse] | None = None,
+    goals: list[GoalResponse] | None = None,
 ) -> SectionResponse:
     return SectionResponse(
         id=section_id,

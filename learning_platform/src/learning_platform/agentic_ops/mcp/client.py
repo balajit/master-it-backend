@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from uuid import UUID
 
 from mcp.client import Client as McpSdkClient
 from mcp_types import CallToolResult, TextContent
@@ -177,7 +178,7 @@ class McpActionClient(_McpBaseClient):
     async def prepare_delete_document_process_runs(
         self,
         *,
-        process_ids: list[int],
+        process_ids: list[UUID],
         reason: str,
         requested_by: str,
     ) -> PreparedAgentActionResult:

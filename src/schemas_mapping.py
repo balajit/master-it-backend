@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import BaseModel, Field
-
 from learning_platform.presentation.mappers.configuration import (
     GoalCardPlacementStrategy,
     LessonGroupingStrategy,
@@ -25,7 +23,7 @@ from learning_platform.presentation.models import (
     ContentNode,
     DifficultyLevel,
 )
-
+from pydantic import BaseModel, Field
 
 # ──────────────────────────────────────────────────────────────────────────────
 # Configuration Schemas

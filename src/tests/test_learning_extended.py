@@ -12,9 +12,8 @@ import asyncio
 import sys
 from pathlib import Path
 from typing import Any
-from uuid import UUID
-from uuid import UUID
 from unittest.mock import AsyncMock, MagicMock, patch
+from uuid import UUID
 
 from httpx import ASGITransport, AsyncClient
 
@@ -33,7 +32,6 @@ from services.progress import (  # noqa: E402
     progress_squares,
     stats,
 )
-
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
 

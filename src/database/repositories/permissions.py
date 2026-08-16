@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from typing import Optional
-
-from sqlalchemy import select, insert, delete
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.base import engine
@@ -13,7 +11,7 @@ async def grant_permission(role_name: str, permission_name: str) -> None:
     if permission_name == "*" and role_name != "SuperUser":
         raise ValueError("Wildcard permission can only be assigned to SuperUser")
     async with AsyncSession(engine) as session:
-        role: Optional[RoleModel] = (
+        role: RoleModel | None = (
             (
                 await session.execute(
                     select(RoleModel).where(RoleModel.name == role_name)
@@ -22,7 +20,7 @@ async def grant_permission(role_name: str, permission_name: str) -> None:
             .scalars()
             .first()
         )
-        perm: Optional[PermissionModel] = (
+        perm: PermissionModel | None = (
             (
                 await session.execute(
                     select(PermissionModel).where(
@@ -45,7 +43,7 @@ async def grant_permission(role_name: str, permission_name: str) -> None:
 
 async def revoke_permission(role_name: str, permission_name: str) -> None:
     async with AsyncSession(engine) as session:
-        role: Optional[RoleModel] = (
+        role: RoleModel | None = (
             (
                 await session.execute(
                     select(RoleModel).where(RoleModel.name == role_name)
@@ -54,7 +52,7 @@ async def revoke_permission(role_name: str, permission_name: str) -> None:
             .scalars()
             .first()
         )
-        perm: Optional[PermissionModel] = (
+        perm: PermissionModel | None = (
             (
                 await session.execute(
                     select(PermissionModel).where(

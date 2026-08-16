@@ -17,11 +17,12 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Iterable
-from typing import Any, Dict, List, Optional
+from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
 
+from database.repositories.documents import get_document
 from database.repositories.enrollment import (
     batch_init_lesson_progress,
     batch_init_practice_progress,
@@ -32,7 +33,6 @@ from database.repositories.enrollment import (
     get_section_lesson_progress,
     unlock_section_items,
 )
-from database.repositories.documents import get_document
 from database.repositories.learning import (
     create_lesson,
     create_practice,
@@ -58,7 +58,7 @@ logger: logging.Logger = logging.getLogger(__name__)
 
 def _missing_plan_lesson_ids(
     expected_plan_lesson_ids: set[str],
-    lesson_rows: Iterable[Dict[str, Any]],
+    lesson_rows: Iterable[dict[str, Any]],
 ) -> set[str]:
     found_plan_ids: set[str] = {
         str(row["plan_lesson_id"]) for row in lesson_rows if row.get("plan_lesson_id")
@@ -99,8 +99,6 @@ async def _fetch_lp_study_plan(source_document_id: str) -> Any:
         raise
 
     try:
-        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
-
         from learning_platform.config import Settings
         from learning_platform.infrastructure.persistence.engine import create_engine
         from learning_platform.infrastructure.persistence.repositories.sequence import (
@@ -109,6 +107,7 @@ async def _fetch_lp_study_plan(source_document_id: str) -> Any:
         from learning_platform.infrastructure.persistence.session import (
             create_session_factory,
         )
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
         settings = Settings()
         lp_engine = create_engine(settings)
@@ -181,7 +180,7 @@ async def _resolve_source_document_lp_uuid(source_document_id: str) -> UUID:
 async def provision_enrollment(
     user_id: int,
     course_id: int,
-    source_document_id: Optional[str] = None,
+    source_document_id: str | None = None,
 ) -> EnrollResponse:
     """Provision a student's enrollment for a course.
 
@@ -209,7 +208,7 @@ async def provision_enrollment(
         )
 
     # ── Batch-fetch all content for this course ────────────────────────────
-    units: List[Dict[str, Any]] = await list_units(course_id)
+    units: list[dict[str, Any]] = await list_units(course_id)
     if not units:
         # No content yet — still record enrollment, just zero progress rows
         enrollment = await create_enrollment(user_id, course_id)
@@ -220,12 +219,12 @@ async def provision_enrollment(
             status="enrolled",
         )
 
-    all_section_ids: List[int] = []
+    all_section_ids: list[int] = []
     # Track which sections are unlocked (first per unit)
     unlocked_section_ids: set[int] = set()
 
     for unit in units:
-        sections: List[Dict[str, Any]] = await list_sections(unit["id"])
+        sections: list[dict[str, Any]] = await list_sections(unit["id"])
         if not sections:
             continue
         # Sections ordered by display_order — first one is unlocked
@@ -238,11 +237,11 @@ async def provision_enrollment(
     all_quizzes = await list_quizzes_for_sections(all_section_ids)
 
     # ── Build section_id lookup for each item ─────────────────────────────
-    lesson_section: Dict[int, int] = {
+    lesson_section: dict[int, int] = {
         lesson["id"]: lesson["section_id"] for lesson in all_lessons
     }
-    practice_section: Dict[int, int] = {p["id"]: p["section_id"] for p in all_practices}
-    quiz_section: Dict[int, int] = {q["id"]: q["section_id"] for q in all_quizzes}  # noqa: F841  (reserved for quiz locking if added later)
+    practice_section: dict[int, int] = {p["id"]: p["section_id"] for p in all_practices}
+    quiz_section: dict[int, int] = {q["id"]: q["section_id"] for q in all_quizzes}  # noqa: F841  (reserved for quiz locking if added later)
 
     # ── Build progress row dicts ──────────────────────────────────────────
     def _lesson_status(lesson_id: int) -> str:
@@ -255,7 +254,7 @@ async def provision_enrollment(
     def _item_status(section_id: int) -> str:
         return "not_started" if section_id in unlocked_section_ids else "locked"
 
-    lesson_rows: List[Dict[str, Any]] = [
+    lesson_rows: list[dict[str, Any]] = [
         {
             "user_id": user_id,
             "lesson_id": lesson["id"],
@@ -266,7 +265,7 @@ async def provision_enrollment(
         for lesson in all_lessons
     ]
 
-    practice_rows: List[Dict[str, Any]] = [
+    practice_rows: list[dict[str, Any]] = [
         {
             "user_id": user_id,
             "practice_id": p["id"],
@@ -277,7 +276,7 @@ async def provision_enrollment(
         for p in all_practices
     ]
 
-    quiz_rows: List[Dict[str, Any]] = [
+    quiz_rows: list[dict[str, Any]] = [
         {
             "user_id": user_id,
             "quiz_id": q["id"],
@@ -390,7 +389,7 @@ async def _provision_content_from_study_plan(
     # Map milestones → sections, lessons → lessons, checkpoints → practices/quizzes
     # Build milestone_id → order lookup
     # noqa: F841 — reserved for future cross-reference use between milestones
-    _milestone_order: Dict[str, int] = {str(m.id): m.order for m in plan.milestones}
+    _milestone_order: dict[str, int] = {str(m.id): m.order for m in plan.milestones}
 
     for milestone in sorted(plan.milestones, key=lambda m: m.order):
         section_id = await create_section(
@@ -507,7 +506,7 @@ async def check_and_unlock_next_section(user_id: int, section_id: int) -> bool:
     all_sections_sorted = sorted(all_sections, key=lambda s: s["display_order"])
 
     # Locate the next section
-    next_section: Optional[Dict[str, Any]] = None
+    next_section: dict[str, Any] | None = None
     for sec in all_sections_sorted:
         if sec["display_order"] > current_order:
             next_section = sec

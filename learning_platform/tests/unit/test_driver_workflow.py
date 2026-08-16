@@ -312,8 +312,12 @@ class TestDriverWithRealPDF:
             ) as client:
                 with open(TEST_PDF_PATH, "rb") as f:
                     upload_resp = await client.post(
-                        "/api/documents/upload",
+                        "/lp/api/documents/upload",
                         files={"file": (TEST_PDF_PATH.name, f, "application/pdf")},
+                        data={
+                            "course_name": "Test Course",
+                            "course_id": str(uuid4()),
+                        },
                     )
 
         assert upload_resp.status_code == 201
@@ -337,7 +341,7 @@ class TestDriverWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                process_resp = await client.post(f"/api/documents/{doc_id}/process")
+                process_resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert process_resp.status_code == 200
         process_data = process_resp.json()
@@ -345,21 +349,21 @@ class TestDriverWithRealPDF:
 
         # Step 3: View Tree
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            tree_resp = await client.get(f"/api/documents/{doc_id}/tree")
+            tree_resp = await client.get(f"/lp/api/documents/{doc_id}/tree")
         assert tree_resp.status_code == 200
         tree_data = tree_resp.json()
         print(f"[OK] Document tree: {tree_data.get('total_nodes', 0)} nodes")
 
         # Step 4: View Units
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            units_resp = await client.get(f"/api/documents/{doc_id}/units")
+            units_resp = await client.get(f"/lp/api/documents/{doc_id}/units")
         assert units_resp.status_code == 200
         units_data = units_resp.json()
         print(f"[OK] Learning units: {units_data.get('count', 0)} units")
 
         # Step 5: View Concepts
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            concepts_resp = await client.get(f"/api/documents/{doc_id}/concepts")
+            concepts_resp = await client.get(f"/lp/api/documents/{doc_id}/concepts")
         assert concepts_resp.status_code == 200
         concepts_data = concepts_resp.json()
         print(
@@ -369,7 +373,7 @@ class TestDriverWithRealPDF:
 
         # Step 6: View Study Plan
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-            plan_resp = await client.get(f"/api/documents/{doc_id}/study-plan")
+            plan_resp = await client.get(f"/lp/api/documents/{doc_id}/study-plan")
         assert plan_resp.status_code == 200
         plan_data = plan_resp.json()
         print(f"[OK] Study plan: {plan_data.get('total_lessons', 0)} lessons")
@@ -385,7 +389,7 @@ class TestDriverWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                export_resp = await client.get(f"/api/documents/{doc_id}/export/json")
+                export_resp = await client.get(f"/lp/api/documents/{doc_id}/export/json")
 
         assert export_resp.status_code == 200
         export_data = export_resp.json()
@@ -459,7 +463,7 @@ class TestDriverWithRealPDF:
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
-                resp = await client.post(f"/api/documents/{doc_id}/process")
+                resp = await client.post(f"/lp/api/documents/{doc_id}/process")
 
         assert resp.status_code == 200
         mock_service.process.assert_awaited_once()

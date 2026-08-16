@@ -10,6 +10,9 @@ from learning_platform.config import Settings
 
 def _valid_non_test_kwargs() -> dict[str, object]:
     return {
+        # Disable .env loading so DB_ENV=testing from the project .env
+        # cannot mark these Settings as a test environment.
+        "_env_file": None,
         "environment": "production",
         "database_url": "postgresql+asyncpg://lp_user:strongpass@localhost:5433/lp_prod",
         "s3_access_key": "lp-access",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+from uuid import UUID
 
 from mcp.client import Client
 
@@ -16,6 +17,10 @@ from learning_platform.agentic_ops.mcp.client import (
 )
 from learning_platform.agentic_ops.mcp_server.action_server import create_action_mcp_server
 from learning_platform.agentic_ops.mcp_server.reporting_server import create_report_mcp_server
+
+ACTION_ID = UUID("11111111-1111-1111-1111-111111111111")
+PROCESS_ID_A = UUID("00000000-0000-0000-0000-000000000007")
+PROCESS_ID_B = UUID("00000000-0000-0000-0000-000000000008")
 
 
 class StubReportService:
@@ -98,10 +103,10 @@ class StubActionService:
         self.prepare_calls += 1
         process_ids_raw = getattr(request, "process_ids", [])
         process_ids = (
-            [int(item) for item in process_ids_raw] if isinstance(process_ids_raw, list) else []
+            [str(item) for item in process_ids_raw] if isinstance(process_ids_raw, list) else []
         )
         return {
-            "action_id": "a1",
+            "action_id": str(ACTION_ID),
             "action_type": "delete_document_process_runs",
             "status": "prepared",
             "precheck_passed": True,
@@ -121,8 +126,8 @@ class StubActionService:
             "action_id": action_id,
             "action_type": "delete_document_process_runs",
             "status": "applied",
-            "deleted_process_ids": [7],
-            "missing_process_ids": [8],
+            "deleted_process_ids": [str(PROCESS_ID_A)],
+            "missing_process_ids": [str(PROCESS_ID_B)],
             "deleted_pipeline_log_count": 2,
             "affected_row_count": 3,
             "affected_file_count": 1,
@@ -197,7 +202,7 @@ class StubManagedDocsService:
 
 async def test_mcp_report_server_exposes_report_all_entries_tool() -> None:
     service = StubReportService()
-    server = create_report_mcp_server(service)
+    server = create_report_mcp_server(graph_service=service)  # type: ignore[arg-type]
 
     async with Client(server) as client:
         result = await client.call_tool(
@@ -218,7 +223,7 @@ async def test_mcp_report_server_exposes_report_all_entries_tool() -> None:
 
 async def test_mcp_report_server_exposes_missing_entries_tool() -> None:
     service = StubReportService()
-    server = create_report_mcp_server(service)
+    server = create_report_mcp_server(graph_service=service)  # type: ignore[arg-type]
 
     async with Client(server) as client:
         result = await client.call_tool(
@@ -234,7 +239,7 @@ async def test_mcp_report_server_exposes_missing_entries_tool() -> None:
 
 async def test_mcp_report_server_exposes_table_page_tool() -> None:
     service = StubReportService()
-    server = create_report_mcp_server(service)
+    server = create_report_mcp_server(graph_service=service)  # type: ignore[arg-type]
 
     async with Client(server) as client:
         result = await client.call_tool(
@@ -255,24 +260,17 @@ async def test_mcp_report_server_exposes_table_page_tool() -> None:
 
 class StubFullTreeService:
     def __init__(self) -> None:
-        import networkx as nx
-
-        self.graph: nx.DiGraph | None = nx.DiGraph()
-        self.graph.add_node("lp_documents")
         self.fetch_calls = 0
-
-    async def boot_up(self, session: object) -> None:
-        _ = session
 
     async def fetch_full_tree_context(
         self,
-        session: object,
+        *,
         start_table: str,
         start_ids: list[object],
         config: object | None = None,
     ) -> dict[str, object]:
         self.fetch_calls += 1
-        _ = (session, config)
+        _ = config
         return {
             "status": "completed",
             "start_node": start_table,
@@ -283,37 +281,9 @@ class StubFullTreeService:
 
 
 async def test_mcp_report_server_exposes_fetch_full_tree_triage_tool() -> None:
-    report_service = StubReportService()
     full_service = StubFullTreeService()
 
-    # Inject a dummy session factory that yields a no-op session
-    class _DummySession:
-        async def __aenter__(self) -> _DummySession:
-            return self
-
-        async def __aexit__(self, *args: object) -> None:
-            return None
-
-        async def execute(self, *args: object, **kwargs: object) -> object:
-            class _R:
-                def fetchone(self) -> None:
-                    return None
-
-                def keys(self) -> list[str]:
-                    return []
-
-                def fetchall(self) -> list[object]:
-                    return []
-
-            return _R()
-
-    class _DummyFactory:
-        def __call__(self) -> _DummySession:
-            return _DummySession()
-
-    server = create_report_mcp_server(
-        report_service, full_service, session_factory=_DummyFactory()  # type: ignore[arg-type]
-    )
+    server = create_report_mcp_server(graph_service=full_service)  # type: ignore[arg-type]
 
     async with Client(server) as client:
         result = await client.call_tool(
@@ -345,7 +315,7 @@ async def test_mcp_action_server_exposes_prepare_delete_tool() -> None:
         result = await client.call_tool(
             "ops.prepare_delete_document_process_runs",
             {
-                "process_ids": [11, 12],
+                "process_ids": [str(PROCESS_ID_A), str(PROCESS_ID_B)],
                 "reason": "cleanup",
                 "requested_by": "qa-user",
             },
@@ -354,7 +324,7 @@ async def test_mcp_action_server_exposes_prepare_delete_tool() -> None:
     payload = unwrap_tool_payload(parse_tool_result_payload(result))
     assert service.prepare_calls == 1
     assert isinstance(payload, dict)
-    assert payload["requested_ids"] == [11, 12]
+    assert payload["requested_ids"] == [str(PROCESS_ID_A), str(PROCESS_ID_B)]
 
 
 async def test_mcp_action_server_exposes_execute_delete_tool() -> None:
@@ -365,7 +335,7 @@ async def test_mcp_action_server_exposes_execute_delete_tool() -> None:
         result = await client.call_tool(
             "ops.execute_delete_document_process_runs",
             {
-                "action_id": "a1",
+                "action_id": str(ACTION_ID),
                 "requested_by": "qa-user",
             },
         )
@@ -374,7 +344,7 @@ async def test_mcp_action_server_exposes_execute_delete_tool() -> None:
     assert service.execute_calls == 1
     assert isinstance(payload, dict)
     assert payload["status"] == "applied"
-    assert payload["deleted_process_ids"] == [7]
+    assert payload["deleted_process_ids"] == [str(PROCESS_ID_A)]
 
 
 async def test_mcp_action_server_exposes_rollback_tool() -> None:
@@ -385,7 +355,7 @@ async def test_mcp_action_server_exposes_rollback_tool() -> None:
         result = await client.call_tool(
             "ops.rollback_agent_action",
             {
-                "action_id": "a1",
+                "action_id": str(ACTION_ID),
                 "requested_by": "qa-user",
                 "reason": "undo",
             },
@@ -406,7 +376,7 @@ async def test_mcp_action_server_exposes_cancel_tool() -> None:
         result = await client.call_tool(
             "ops.cancel_agent_action",
             {
-                "action_id": "a1",
+                "action_id": str(ACTION_ID),
                 "requested_by": "qa-user",
                 "reason": "operator canceled",
             },
