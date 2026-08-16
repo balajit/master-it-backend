@@ -18,6 +18,7 @@ identifying the originator.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from learning_platform.models.concept import ConceptMap, RelationType
@@ -188,6 +189,11 @@ class NetworkxGraphBuilder:
             len(nodes_by_type(nodes, NodeType.CONCEPT)),
             len(edges),
         )
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Graph edge breakdown: %s",
+                dict(Counter(edge.edge_type.value for edge in edges).most_common()),
+            )
 
         return KnowledgeGraph(nodes=nodes, edges=edges)
 

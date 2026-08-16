@@ -87,8 +87,20 @@ class Parser2Adapter:
 
         # Use context manager to ensure proper cleanup
         with DoclingPyMuPDFMerger(source) as merger:
+            if _LOG.isEnabledFor(logging.DEBUG):
+                _LOG.debug(
+                    "Parser2Adapter: merger title=%s page_count=%d",
+                    merger.title,
+                    merger.page_count,
+                )
             # Build bridge tree then map into canonical DocumentNode tree.
             bridge = merger.build_bridge_tree()
+            if _LOG.isEnabledFor(logging.DEBUG):
+                _LOG.debug(
+                    "Parser2Adapter: bridge tree root=%s page_count=%d",
+                    bridge.root.name,
+                    bridge.page_count,
+                )
             root_node = build_document_tree(bridge=bridge, source=source)
 
             # Extract document metadata
@@ -110,6 +122,13 @@ class Parser2Adapter:
         )
 
         doc.rebuild_index()
+
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Parser2Adapter: built document title=%s nodes=%d",
+                title,
+                len(all_nodes),
+            )
 
         return DocumentEnvelope(source=str(source), documents=[doc])
 

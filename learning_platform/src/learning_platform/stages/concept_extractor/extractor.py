@@ -20,6 +20,7 @@ Design Principles
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
@@ -122,9 +123,11 @@ class ConceptExtractor:
         for strategy in self._strategies:
             name = type(strategy).__name__
             _LOG.debug("Running strategy: %s", name)
+            started = time.monotonic()
             try:
                 found = strategy.extract(document, annotations, units)
-                _LOG.debug("  → %d concepts from %s", len(found), name)
+                elapsed = time.monotonic() - started
+                _LOG.debug("  → %d concepts from %s in %.3fs", len(found), name, elapsed)
                 raw_concepts.extend(found)
             except Exception as exc:
                 if self._fail_fast:
@@ -142,6 +145,13 @@ class ConceptExtractor:
             len(merged),
             len(relationships),
         )
+        if _LOG.isEnabledFor(logging.DEBUG):
+            from collections import Counter
+
+            _LOG.debug(
+                "Concept breakdown: %s",
+                dict(Counter(c.category.value for c in merged).most_common()),
+            )
 
         return ConceptMap(concepts=merged, relationships=relationships)
 

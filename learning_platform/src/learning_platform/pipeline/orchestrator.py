@@ -472,7 +472,14 @@ class PipelineOrchestrator:
         )
         _LOG.info("Stage: parser — completed in %.3fs", elapsed)
 
-        return self._coerce_envelope(value)
+        envelope = self._coerce_envelope(value)
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Stage: parser — output stats: documents=%d, nodes_per_document=%s",
+                len(envelope.documents),
+                [len(doc.nodes) for doc in envelope.documents],
+            )
+        return envelope
 
     async def _run_parser_stage_async(
         self, parser_source: str, run_state: _RunState

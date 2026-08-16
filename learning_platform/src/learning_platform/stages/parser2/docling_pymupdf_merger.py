@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import uuid4
@@ -639,6 +640,7 @@ class DoclingPyMuPDFMerger:
         return len(pages) if pages is not None else 0
 
     def build_bridge_tree(self) -> BridgeDocument:
+        started = time.monotonic()
         root = BridgeNode(
             docling_item=getattr(self.docling_doc, "body", None),
             self_ref=self.body_ref,
@@ -651,6 +653,7 @@ class DoclingPyMuPDFMerger:
 
         all_nodes: list[BridgeNode] = []
         self._extract_docling_nodes(all_nodes)
+        _LOG.debug("Docling merger: extracted %d docling nodes", len(all_nodes))
         self._extract_fitz_fallback_images(all_nodes)
 
         # Assign column numbers per page based on dynamic horizontal distribution.
@@ -678,6 +681,13 @@ class DoclingPyMuPDFMerger:
 
         # Inject PDF link annotations as link nodes
         self._inject_pdf_links(root)
+
+        _LOG.debug(
+            "Docling merger complete: nodes=%d pages=%d elapsed=%.3fs",
+            len(all_nodes),
+            self.page_count,
+            time.monotonic() - started,
+        )
 
         return BridgeDocument(
             root=root,

@@ -17,6 +17,8 @@ import logging
 import textwrap
 from typing import TYPE_CHECKING
 
+from collections import Counter
+
 from learning_platform.models.annotation import (
     Annotation,
     CalloutAnnotation,
@@ -436,6 +438,11 @@ class LearningUnitBuilder:
             anns,
         )
 
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Learning unit breakdown: %s",
+                dict(Counter(u.unit_type.value for u in units).most_common()),
+            )
         _LOG.info("Built %d learning units", len(units))
         return units
 
@@ -593,5 +600,10 @@ class LearningUnitBuilder:
                 last_page_annotations,
             )
 
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Page unit breakdown: %s",
+                dict(Counter(u.unit_type.value for u in units).most_common()),
+            )
         _LOG.info("Built %d learning units from pages", len(units))
         return units

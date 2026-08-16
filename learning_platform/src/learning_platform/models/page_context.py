@@ -9,6 +9,7 @@ enabling richer context for concept extraction and learning unit creation.
 from __future__ import annotations
 
 import logging
+from collections import Counter, defaultdict
 from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -158,6 +159,13 @@ def build_page_contexts(document: CanonicalDocument) -> list[PageContext]:
             )
         )
 
+    if _LOG.isEnabledFor(logging.DEBUG):
+        _LOG.debug(
+            "Built %d page contexts from %d nodes: pages=%s",
+            len(pages),
+            len(all_nodes),
+            {page.page_number: len(page.nodes) for page in pages},
+        )
     _LOG.info(
         "Built %d page contexts from document with %d nodes",
         len(pages),

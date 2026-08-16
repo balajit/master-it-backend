@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from pathlib import Path
 
 from learning_platform.models.document import DocumentEnvelope
 from learning_platform.stages.parser2.docling_pymupdf_adapter import Parser2Adapter
@@ -38,6 +37,11 @@ class UrlAwareParser:
     def parse(self, source: str) -> DocumentEnvelope:
         if _is_url_source(source):
             _LOG.info("UrlAwareParser: routing URL to playwright_bs_parser: %s", source)
+            _LOG.debug(
+                "UrlAwareParser: source=%s walk_child_pages=%s",
+                source,
+                self._walk_child_pages,
+            )
             # playwright_bs_parser is async; run it synchronously
             from learning_platform.stages.html_parser.playwright_bs_parser import (
                 scrape_url_to_canonical_document,
@@ -52,8 +56,15 @@ class UrlAwareParser:
             except Exception as exc:
                 _LOG.exception("URL parsing failed for %s: %s", source, exc)
                 raise
+            if _LOG.isEnabledFor(logging.DEBUG):
+                _LOG.debug(
+                    "UrlAwareParser: parsed %d documents from URL %s",
+                    len(envelope.documents),
+                    source,
+                )
             return envelope
 
+        _LOG.debug("UrlAwareParser: routing file to Parser2Adapter: %s", source)
         return self._file_parser.parse(source)
 
     def supports(self, source: str) -> bool:

@@ -62,6 +62,78 @@ if TYPE_CHECKING:
 _LOG = logging.getLogger(__name__)
 
 
+def _stage_stats(stage_name: str, value: Any) -> str:
+    """Build a compact statistics string for a stage's output (DEBUG only)."""
+    if not _LOG.isEnabledFor(logging.DEBUG):
+        return ""
+    from collections import Counter
+
+    if stage_name == "normalizer":
+        from learning_platform.models.document import CanonicalDocument
+
+        if isinstance(value, CanonicalDocument):
+            kinds = Counter(type(n.content).__name__ for n in value.nodes)
+            return f"nodes={len(value.nodes)}, types={dict(kinds.most_common())}"
+    elif stage_name == "page_grouping":
+        from learning_platform.models.page_context import PageContext
+
+        if isinstance(value, list) and all(isinstance(p, PageContext) for p in value):
+            nodes = sum(len(p.nodes) for p in value)
+            words = sum(len(p.page_text.split()) for p in value)
+            return f"pages={len(value)}, nodes={nodes}, words={words}"
+    elif stage_name == "enricher":
+        from learning_platform.models.page_context import PageContext
+
+        if isinstance(value, list) and all(isinstance(p, PageContext) for p in value):
+            annotations = [a for p in value for a in p.annotations]
+            kinds = Counter(a.type for a in annotations)
+            return (
+                f"pages={len(value)}, annotations={len(annotations)}, "
+                f"by_type={dict(kinds.most_common())}"
+            )
+    elif stage_name == "unit_builder":
+        from learning_platform.models.learning_unit import LearningUnit
+
+        if isinstance(value, list) and all(isinstance(u, LearningUnit) for u in value):
+            kinds = Counter(u.unit_type.value for u in value)
+            minutes = sum(u.estimated_study_time_minutes for u in value)
+            return (
+                f"units={len(value)}, minutes={minutes}, by_type={dict(kinds.most_common())}"
+            )
+    elif stage_name == "concept_extractor":
+        from learning_platform.models.concept import ConceptMap
+
+        if isinstance(value, ConceptMap):
+            kinds = Counter(c.category.value for c in value.concepts)
+            mentions = sum(c.mention_count for c in value.concepts)
+            return (
+                f"concepts={len(value.concepts)}, relationships={len(value.relationships)}, "
+                f"mentions={mentions}, by_category={dict(kinds.most_common())}"
+            )
+    elif stage_name == "graph_builder":
+        from learning_platform.models.knowledge_graph import KnowledgeGraph, NodeType
+
+        if isinstance(value, KnowledgeGraph):
+            kinds = Counter(e.edge_type.value for e in value.edges)
+            units = sum(1 for n in value.nodes if n.node_type is NodeType.UNIT)
+            concepts = sum(1 for n in value.nodes if n.node_type is NodeType.CONCEPT)
+            return (
+                f"nodes={len(value.nodes)} ({units} unit, {concepts} concept), "
+                f"edges={len(value.edges)}, by_type={dict(kinds.most_common())}"
+            )
+    elif stage_name == "sequence_builder":
+        from learning_platform.models.sequence import StudyPlan
+
+        if isinstance(value, StudyPlan):
+            kinds = Counter(l.lesson_type.value for l in value.lessons)
+            return (
+                f"lessons={len(value.lessons)}, milestones={len(value.milestones)}, "
+                f"checkpoints={len(value.checkpoints)}, minutes={value.total_estimated_minutes}, "
+                f"by_type={dict(kinds.most_common())}"
+            )
+    return ""
+
+
 @dataclass
 class LoopRunContext:
     """Run-scoped state shared between the orchestrator and the loop."""
@@ -122,7 +194,20 @@ class DocumentLoop:
         ctx: LoopRunContext,
     ) -> list[LoopDocumentOutput]:
         """Run the full chain synchronously for every document in *envelope*."""
-        return [self._run_document(document, ctx) for document in envelope.documents]
+        total = len(envelope.documents)
+        outputs: list[LoopDocumentOutput] = []
+        for index, document in enumerate(envelope.documents, start=1):
+            if _LOG.isEnabledFor(logging.DEBUG):
+                _LOG.debug(
+                    "Processing document %d/%d: id=%s source=%s nodes=%d",
+                    index,
+                    total,
+                    document.id,
+                    document.source,
+                    len(document.nodes),
+                )
+            outputs.append(self._run_document(document, ctx))
+        return outputs
 
     async def run_async(
         self,
@@ -132,7 +217,17 @@ class DocumentLoop:
     ) -> list[LoopDocumentOutput]:
         """Run the full chain asynchronously for every document in *envelope*."""
         outputs: list[LoopDocumentOutput] = []
-        for document in envelope.documents:
+        total = len(envelope.documents)
+        for index, document in enumerate(envelope.documents, start=1):
+            if _LOG.isEnabledFor(logging.DEBUG):
+                _LOG.debug(
+                    "Processing document %d/%d: id=%s source=%s nodes=%d",
+                    index,
+                    total,
+                    document.id,
+                    document.source,
+                    len(document.nodes),
+                )
             outputs.append(
                 await self._run_document_async(document, ctx, checkpoint_hook=checkpoint_hook)
             )
@@ -235,6 +330,18 @@ class DocumentLoop:
             graph,
         )
 
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Document resume complete: start_stage=%s source=%s — %d pages, %d units, "
+                "%d concepts, %d graph nodes, %d lessons",
+                start_stage,
+                document.source,
+                len(pages),
+                len(units),
+                len(concepts.concepts),
+                len(graph.nodes),
+                study_plan.total_lessons,
+            )
         return LoopDocumentOutput(
             document=document,
             pages=pages,
@@ -260,6 +367,9 @@ class DocumentLoop:
             ctx.pipeline_id,
         )
         _LOG.info("Stage: %s — started", stage_name)
+        input_stats = _stage_stats(stage_name, args[0] if args else None)
+        if input_stats:
+            _LOG.debug("Stage: %s — input stats: %s", stage_name, input_stats)
         stage_start = time.monotonic()
 
         if self._retry_policy is not None and self._retry_policy.max_retries > 0:
@@ -298,6 +408,11 @@ class DocumentLoop:
             ctx.pipeline_id,
         )
         _LOG.info("Stage: %s — completed in %.3fs", stage_name, elapsed)
+        _LOG.debug(
+            "Stage: %s — output stats: %s",
+            stage_name,
+            _stage_stats(stage_name, value),
+        )
 
         return value
 
@@ -316,6 +431,9 @@ class DocumentLoop:
             ctx.pipeline_id,
         )
         _LOG.info("Stage: %s — started", stage_name)
+        input_stats = _stage_stats(stage_name, args[0] if args else None)
+        if input_stats:
+            _LOG.debug("Stage: %s — input stats: %s", stage_name, input_stats)
         stage_start = time.monotonic()
 
         if self._retry_policy is not None and self._retry_policy.max_retries > 0:
@@ -354,6 +472,9 @@ class DocumentLoop:
             ctx.pipeline_id,
         )
         _LOG.info("Stage: %s — completed in %.3fs", stage_name, elapsed)
+        output_stats = _stage_stats(stage_name, value)
+        if output_stats:
+            _LOG.debug("Stage: %s — output stats: %s", stage_name, output_stats)
 
         return value
 
@@ -379,6 +500,17 @@ class DocumentLoop:
         graph = self.run_stage("graph_builder", self._graph_builder.build, ctx, units, concepts)
         study_plan = self.run_stage("sequence_builder", self._sequence_builder.build, ctx, graph)
         annotations = [ann for p in pages for ann in p.annotations]
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Document complete: source=%s — %d pages, %d units, %d concepts, "
+                "%d graph nodes, %d lessons",
+                document.source,
+                len(pages),
+                len(units),
+                len(concepts.concepts),
+                len(graph.nodes),
+                study_plan.total_lessons,
+            )
         return LoopDocumentOutput(
             document=document,
             pages=pages,
@@ -455,6 +587,17 @@ class DocumentLoop:
             graph,
         )
 
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Document complete: source=%s — %d pages, %d units, %d concepts, "
+                "%d graph nodes, %d lessons",
+                document.source,
+                len(pages),
+                len(units),
+                len(concepts.concepts),
+                len(graph.nodes),
+                study_plan.total_lessons,
+            )
         return LoopDocumentOutput(
             document=document,
             pages=pages,

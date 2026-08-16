@@ -18,6 +18,7 @@ Design Principles
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -110,9 +111,16 @@ class EnrichmentEngine:
         for detector in self._detectors:
             detector_name = type(detector).__name__
             _LOG.debug("Running detector: %s", detector_name)
+            started = time.monotonic()
             try:
                 found = detector.detect(document)
-                _LOG.debug("  → %d annotations from %s", len(found), detector_name)
+                elapsed = time.monotonic() - started
+                _LOG.debug(
+                    "  → %d annotations from %s in %.3fs",
+                    len(found),
+                    detector_name,
+                    elapsed,
+                )
                 all_annotations.extend(found)
             except Exception as exc:
                 if self._fail_fast:
@@ -125,6 +133,13 @@ class EnrichmentEngine:
             len(all_annotations),
             len(merged),
         )
+        if _LOG.isEnabledFor(logging.DEBUG):
+            from collections import Counter
+
+            _LOG.debug(
+                "Merged annotation breakdown: %s",
+                dict(Counter(ann.type for ann in merged).most_common()),
+            )
         return merged
 
     @staticmethod

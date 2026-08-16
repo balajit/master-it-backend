@@ -9,13 +9,21 @@ document's flat node list.  Passes can be injected via the constructor
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+import time
+
+from typing import TYPE_CHECKING
 
 from learning_platform.models.document import CanonicalDocument
-
 from learning_platform.stages.normalizer.passes import NormalizationPass
 from learning_platform.stages.normalizer.passes._helpers import flat_to_tree, tree_to_flat
-from learning_platform.stages.normalizer.passes.visitor_batch import BatchOnePass, BatchThreePass, BatchTwoPass
+from learning_platform.stages.normalizer.passes.visitor_batch import (
+    BatchOnePass,
+    BatchThreePass,
+    BatchTwoPass,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 _LOG = logging.getLogger(__name__)
 
@@ -82,15 +90,18 @@ class StructuralNormalizer:
 
         for i, p in enumerate(self._passes):
             before = len(nodes)
+            started = time.monotonic()
             nodes = p(nodes)
             after = len(nodes)
+            elapsed = time.monotonic() - started
             _LOG.debug(
-                "Pass %d/%d (%s): %d → %d nodes",
+                "Pass %d/%d (%s): %d → %d nodes in %.3fs",
                 i + 1,
                 len(self._passes),
                 type(p).__name__,
                 before,
                 after,
+                elapsed,
             )
 
         # Rebuild tree from parent_id references.

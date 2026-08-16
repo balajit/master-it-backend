@@ -12,6 +12,7 @@ creating a per-page CanonicalDocument snapshot for the detectors.
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from typing import TYPE_CHECKING
 
 from learning_platform.stages.enricher.engine import EnrichmentEngine
@@ -52,6 +53,13 @@ class SemanticEnricher:
         """
         _LOG.info("Running enrichment on document: %s", document.title)
         annotations = self._engine.enrich(document)
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Enrichment stats: nodes=%d annotations=%d by_type=%s",
+                len(document.nodes),
+                len(annotations),
+                dict(Counter(ann.type for ann in annotations).most_common()),
+            )
 
         annotation_records: list[dict[str, object]] = []
         for ann in annotations:
@@ -107,6 +115,13 @@ class SemanticEnricher:
 
             annotations = self._engine.enrich(page_doc)
             page.annotations = list(annotations)
+            if _LOG.isEnabledFor(logging.DEBUG):
+                _LOG.debug(
+                    "Page %d enrichment: nodes=%d annotations=%d",
+                    page.page_number,
+                    len(page.nodes),
+                    len(page.annotations),
+                )
 
         total_annotations = sum(len(p.annotations) for p in pages)
         _LOG.info(

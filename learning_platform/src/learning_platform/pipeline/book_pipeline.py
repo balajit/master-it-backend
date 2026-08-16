@@ -67,6 +67,12 @@ class BookPipeline:
         # DocumentRepository strips image_base64 on save; restore it here so
         # BookAssembler can populate ImageItem.data.
         hydrated = await self._image_repo.hydrate_document_images(document_id, document.nodes)
+        _LOG.debug(
+            "BookPipeline: document=%s nodes=%d hydrated_images=%d",
+            document_id,
+            len(document.nodes),
+            hydrated,
+        )
         _LOG.info(
             "BookPipeline: hydrated %d figure image(s) for document %s",
             hydrated,
@@ -74,6 +80,12 @@ class BookPipeline:
         )
 
         units: list[LearningUnit] = await self._unit_repo.find_by_document(document_id)
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "BookPipeline: unit breakdown for document %s: %s",
+                document_id,
+                len(units),
+            )
         _LOG.info(
             "BookPipeline: loaded %d learning units for document %s",
             len(units),

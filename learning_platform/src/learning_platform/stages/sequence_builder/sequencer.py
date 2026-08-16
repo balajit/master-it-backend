@@ -18,6 +18,7 @@ The builder performs three key operations:
 from __future__ import annotations
 
 import logging
+from collections import Counter
 from collections import defaultdict, deque
 from typing import TYPE_CHECKING, Any
 
@@ -133,6 +134,13 @@ class TopologicalSequenceBuilder:
             len(checkpoints),
             total_minutes,
         )
+        if _LOG.isEnabledFor(logging.DEBUG):
+            _LOG.debug(
+                "Study plan breakdown: lessons=%s milestones=%s checkpoints=%s",
+                dict(Counter(lesson.lesson_type.value for lesson in lessons).most_common()),
+                [len(m.lesson_ids) for m in milestones],
+                [c.checkpoint_type.value for c in checkpoints],
+            )
 
         return plan
 

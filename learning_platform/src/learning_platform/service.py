@@ -307,10 +307,10 @@ class LearningPlatformService:
                     if out.document is result.document:
                         out.document.source = file_path
                 if result.document is not None and not is_url_source(result.document.source):
-                    try:
+                    from contextlib import suppress
+
+                    with suppress(Exception):
                         result.document.source = file_path
-                    except Exception:
-                        pass
 
             seen_ids: set[UUID] = set()
             for output in outputs:
@@ -329,6 +329,20 @@ class LearningPlatformService:
                 await concept_repo.save_concept_map(output.concepts, doc_id)
                 await graph_repo.save_graph(output.graph, doc_id)
                 await plan_repo.save_plan(output.study_plan, doc_id)
+
+                if _LOG.isEnabledFor(logging.DEBUG):
+                    _LOG.debug(
+                        (
+                            "Persisted document %s: pages=%d units=%d concepts=%d "
+                            "graph_nodes=%d lessons=%d"
+                        ),
+                        doc_id,
+                        len(output.pages),
+                        len(output.units),
+                        len(output.concepts.concepts),
+                        len(output.graph.nodes),
+                        output.study_plan.total_lessons,
+                    )
 
             if collected:
                 await self._persist_pipeline_logs(

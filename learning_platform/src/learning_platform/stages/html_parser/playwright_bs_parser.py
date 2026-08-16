@@ -712,6 +712,7 @@ async def scrape_url_to_canonical_document(
             # ---------------------------------------------------------
             if not walk_child_pages:
                 nodes = await scrape_page_to_nodes(page, url)
+                _LOG.debug("Single-page scrape: %s nodes=%d", url, len(nodes))
                 if nodes:
                     page_root = nodes[0]
                     single_toc = create_toc_node(
@@ -736,6 +737,12 @@ async def scrape_url_to_canonical_document(
                 )
                 doc.rebuild_index()
 
+                _LOG.debug(
+                    "Single-page parse complete: source=%s nodes=%d",
+                    url,
+                    len(doc.nodes),
+                )
+
                 return DocumentEnvelope(
                     envelope_id=uuid.uuid4(),
                     source_url_or_path=url,
@@ -746,11 +753,17 @@ async def scrape_url_to_canonical_document(
             # 2. Universal Navigation Discovery
             # ---------------------------------------------------------
             tree = await discover_universal_structure(page, url)
+            _LOG.debug("Navigation discovery complete for %s", url)
 
             # ---------------------------------------------------------
             # 3. Resolve Book Specifications via Partition Strategy
             # ---------------------------------------------------------
             partition_specs = partitioner.partition_tree(tree, site_title)
+            _LOG.debug(
+                "Partitioning complete: %d spec(s) for %s",
+                len(partition_specs),
+                url,
+            )
 
             # ---------------------------------------------------------
             # 4. Scrape & Build Canonical Documents
@@ -793,6 +806,11 @@ async def scrape_url_to_canonical_document(
                 # Scrape pages in spec concurrently
                 page_tasks = [scrape_single_item(pg["url"]) for pg in spec.pages]
                 extracted_pages = await asyncio.gather(*page_tasks)
+                _LOG.debug(
+                    "Scraped spec '%s': %d page(s)",
+                    spec.title,
+                    len(extracted_pages),
+                )
 
                 for pg_info, page_nodes in zip(spec.pages, extracted_pages):
                     if not page_nodes:
@@ -834,6 +852,12 @@ async def scrape_url_to_canonical_document(
                 )
                 doc.rebuild_index()
                 canonical_documents.append(doc)
+                _LOG.debug(
+                    "Built canonical document '%s' nodes=%d source=%s",
+                    spec.title,
+                    len(book_nodes),
+                    book_source_url,
+                )
 
             # Package into Document Envelope
             return DocumentEnvelope(
