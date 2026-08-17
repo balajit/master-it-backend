@@ -71,6 +71,16 @@ class GraphScopeResolver:
             lp_uuid = await self._resolve_lp_document_uuid(session, scope.document_id)
             start_ids: list[Any] = [lp_uuid] if lp_uuid else []
             return [ScopeSeed(start_table="lp_documents", start_column="id", start_ids=start_ids)]
+        if scope.kind == "document_process":
+            if scope.document_process_id is None:
+                raise ValueError("document_process_id is required for document_process scope")
+            return [
+                ScopeSeed(
+                    start_table="lp_document_process",
+                    start_column="id",
+                    start_ids=[str(scope.document_process_id)],
+                )
+            ]
         return await self._global_seeds(session=session, graph=graph)
 
     async def _global_seeds(
@@ -81,7 +91,8 @@ class GraphScopeResolver:
     ) -> list[ScopeSeed]:
         seeds: list[ScopeSeed] = []
         for node in sorted(graph.nodes):
-            if any(True for _ in graph.predecessors(node)):
+            # Ignore self-referential FKs (e.g., lp_document_process.original_process_id)
+            if any(pred != node for pred in graph.predecessors(node)):
                 continue
             pk_columns = sorted(
                 {

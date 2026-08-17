@@ -12,9 +12,10 @@ from pydantic import BaseModel, Field, model_validator
 class ReportScope(BaseModel):
     """Scope descriptor for DB report queries."""
 
-    kind: Literal["global", "course", "document"]
+    kind: Literal["global", "course", "document", "document_process"]
     course_id: int | None = None
     document_id: str | None = None
+    document_process_id: UUID | None = None
 
     @model_validator(mode="after")
     def _validate_scope_fields(self) -> ReportScope:
@@ -22,6 +23,10 @@ class ReportScope(BaseModel):
             raise ValueError("course_id is required when scope kind is 'course'")
         if self.kind == "document" and not self.document_id:
             raise ValueError("document_id is required when scope kind is 'document'")
+        if self.kind == "document_process" and self.document_process_id is None:
+            raise ValueError(
+                "document_process_id is required when scope kind is 'document_process'"
+            )
         if self.kind == "global":
             return self
         return self

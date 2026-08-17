@@ -20,9 +20,6 @@ wheels/
 *.db-wal
 *.db-journal
 
-# Generated reporting SQL tree (written at MCP server startup)
-learning_platform/src/learning_platform/agentic_ops/reporting/sql/
-
 # Uploads
 uploads/
 

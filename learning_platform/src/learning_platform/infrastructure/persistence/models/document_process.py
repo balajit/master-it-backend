@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Index, Integer, String, Text, func, text
+from sqlalchemy import DateTime, ForeignKey, Index, Integer, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
@@ -35,6 +35,14 @@ class DocumentProcessRow(Base):
         JsonType, name="resume_state", nullable=True
     )
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
+    error_code: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Wave 4 — retry chain
+    original_process_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_document_process.id", ondelete="SET NULL"), nullable=True
+    )
+    root_process_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("lp_document_process.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), onupdate=func.now()

@@ -23,7 +23,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import UUID
@@ -37,6 +37,31 @@ from learning_platform.pipeline.events import EventType, PipelineEvent
 from learning_platform.pipeline.orchestrator import PipelineOrchestrator, PipelineResult
 
 _LOG = logging.getLogger(__name__)
+
+# Wave 1 — source_type detection for triage (file/url/s3)
+def _detect_source_type(path: str) -> str | None:
+    p = path.strip()
+    if not p:
+        return None
+    low = p.lower()
+    if low.startswith("http://") or low.startswith("https://"):
+        return "url"
+    if low.startswith("s3://"):
+        return "s3"
+    return "file"
+
+
+def _elapsed_ms_from_event(data: dict[str, Any]) -> int | None:
+    val = data.get("elapsed_seconds")
+    if val is None:
+        val = data.get("elapsed_ms")
+        if isinstance(val, (int, float)):
+            return int(val)
+        return None
+    try:
+        return int(float(val) * 1000)
+    except (TypeError, ValueError):
+        return None
 
 
 def is_url_source(path: str) -> bool:
@@ -344,6 +369,18 @@ class LearningPlatformService:
                         output.study_plan.total_lessons,
                     )
 
+            # ── Ensure secondary documents share primary's book shelves ──
+            # Easiest: use primary's existing lp_book_shelf_documents rows as source of truth.
+            # If primary has no shelf link, no-op for backward compat.
+            try:
+                await self._ensure_book_shelf_links(session, doc_id_uuid, seen_ids)
+            except Exception as exc:
+                _LOG.warning(
+                    "Failed to propagate book_shelf links for primary %s: %s",
+                    doc_id_uuid,
+                    exc,
+                )
+
             if collected:
                 await self._persist_pipeline_logs(
                     collected,
@@ -383,7 +420,7 @@ class LearningPlatformService:
                         )
                     else:
                         await book_proc_repo.create_entry(
-                            str(book_doc_id), document_process_id=proc_id_for_book
+                            book_doc_id, document_process_id=proc_id_for_book
                         )
                 await session.commit()
             except Exception as exc:
@@ -446,6 +483,74 @@ class LearningPlatformService:
         await session.execute(delete(ConceptRow).where(ConceptRow.document_id == doc_id))
         await session.execute(delete(LearningUnitRow).where(LearningUnitRow.document_id == doc_id))
         await session.execute(delete(AnnotationRow).where(AnnotationRow.document_id == doc_id))
+
+    @staticmethod
+    async def _ensure_book_shelf_links(
+        session: AsyncSession,
+        primary_doc_id: UUID,
+        seen_ids: set[UUID],
+    ) -> None:
+        """Link secondary documents to every shelf the primary is linked to.
+
+        Many-to-many: primary may be on multiple shelves; each secondary should
+        be linked to all of them. If primary has no shelf entry, no-op for
+        backward compat. Existing links are skipped.
+        """
+        if len(seen_ids) <= 1:
+            return
+        from sqlalchemy import select
+
+        from learning_platform.infrastructure.persistence.models.book import (
+            BookShelfDocumentRow,
+        )
+
+        # All shelves for primary (primary may be on multiple shelves)
+        shelf_rows = (
+            await session.execute(
+                select(BookShelfDocumentRow.book_shelf_id).where(
+                    BookShelfDocumentRow.document_id == primary_doc_id
+                )
+            )
+        ).scalars().all()
+        # Deduplicate shelf ids
+        shelf_ids: list[UUID] = list(dict.fromkeys(shelf_rows))
+        if not shelf_ids:
+            return
+
+        secondaries: list[UUID] = [sid for sid in seen_ids if sid != primary_doc_id]
+        if not secondaries:
+            return
+
+        # Existing links for (shelf, secondary) pairs
+        existing = set(
+            (
+                await session.execute(
+                    select(
+                        BookShelfDocumentRow.book_shelf_id,
+                        BookShelfDocumentRow.document_id,
+                    ).where(
+                        BookShelfDocumentRow.book_shelf_id.in_(shelf_ids),
+                        BookShelfDocumentRow.document_id.in_(secondaries),
+                    )
+                )
+            ).all()
+        )
+
+        to_add: list[BookShelfDocumentRow] = []
+        for sid in shelf_ids:
+            for did in secondaries:
+                if (sid, did) not in existing:
+                    to_add.append(BookShelfDocumentRow(book_shelf_id=sid, document_id=did))
+
+        if to_add:
+            session.add_all(to_add)
+            # Do not commit here — outer session.commit() handles it atomically
+            _LOG.info(
+                "Propagated %d secondary doc(s) to %d shelf(s) for primary %s",
+                len(secondaries),
+                len(shelf_ids),
+                primary_doc_id,
+            )
 
     async def _capture_resume_failure(
         self,
@@ -625,47 +730,133 @@ class LearningPlatformService:
 
         repo = PipelineLogRepository(session)
         source: str = Path(file_path).name
+        source_full: str = file_path
+        source_type: str | None = _detect_source_type(file_path)
+        # Wave 2 — best-effort direct document correlation
+        document_id: UUID | None = None
+        try:
+            from sqlalchemy import select, text as _sa_text  # noqa: WPS433
+
+            # Prefer ORM if available, fallback to raw for SQLite portability
+            res = await session.execute(
+                _sa_text("SELECT id FROM lp_documents WHERE source = :src ORDER BY created_at DESC LIMIT 1"),
+                {"src": file_path},
+            )
+            val = res.scalar()
+            if val is not None:
+                document_id = UUID(str(val)) if not isinstance(val, UUID) else val
+        except Exception:
+            document_id = None
         rows: list[PipelineLogRow] = []
 
         for event in events:
+            elapsed_ms = _elapsed_ms_from_event(event.data)
+            # Minimal structured payload — counts when available, otherwise just elapsed
+            stage_output: dict[str, object] | None = None
+            if elapsed_ms is not None or event.data:
+                stage_output = {}
+                if elapsed_ms is not None:
+                    stage_output["elapsed_ms"] = elapsed_ms
+                # Preserve countable fields if present
+                for k in ("nodes", "units", "concepts", "graph_nodes", "graph_edges"):
+                    if k in event.data:
+                        stage_output[k] = event.data[k]
+                if not stage_output:
+                    stage_output = None
+            # Wave 3 — timing window (best-effort)
+            _completed_at = datetime.now(timezone.utc)
+            _started_at = (
+                _completed_at - timedelta(milliseconds=elapsed_ms)
+                if elapsed_ms is not None
+                else None
+            )
             if event.event_type == EventType.STAGE_COMPLETED:
                 rows.append(
                     PipelineLogRow(
                         source=source,
+                        source_full=source_full,
+                        source_type=source_type,
                         stage=event.stage,
                         output=str(event.data.get("elapsed_seconds", "")),
                         result="success",
                         document_process_id=document_process_id,
+                        document_id=document_id,
+                        stage_output_json=stage_output,
+                        elapsed_ms=elapsed_ms,
+                        started_at=_started_at,
+                        completed_at=_completed_at,
                     )
                 )
             elif event.event_type == EventType.STAGE_FAILED:
+                err_output: dict[str, object] | None = None
+                if elapsed_ms is not None:
+                    err_output = {"elapsed_ms": elapsed_ms}
+                # Wave 3 — error taxonomy
+                try:
+                    from learning_platform.pipeline.errors import classify_error as _ce
+
+                    _err_code = _ce(event.data.get("error", "")).value
+                except Exception:
+                    _err_code = None
                 rows.append(
                     PipelineLogRow(
                         source=source,
+                        source_full=source_full,
+                        source_type=source_type,
                         stage=event.stage,
                         output=str(event.data.get("error", "")),
                         result="error",
                         document_process_id=document_process_id,
+                        document_id=document_id,
+                        stage_output_json=err_output,
+                        elapsed_ms=elapsed_ms,
+                        error_code=_err_code,
+                        started_at=_started_at,
+                        completed_at=_completed_at,
                     )
                 )
             elif event.event_type == EventType.PIPELINE_COMPLETED:
                 rows.append(
                     PipelineLogRow(
                         source=source,
+                        source_full=source_full,
+                        source_type=source_type,
                         stage="pipeline",
                         output=str(event.data.get("elapsed_seconds", "")),
                         result="success",
                         document_process_id=document_process_id,
+                        document_id=document_id,
+                        stage_output_json=stage_output,
+                        elapsed_ms=elapsed_ms,
+                        started_at=_started_at,
+                        completed_at=_completed_at,
                     )
                 )
             elif event.event_type == EventType.PIPELINE_FAILED:
+                err_output2: dict[str, object] | None = None
+                if elapsed_ms is not None:
+                    err_output2 = {"elapsed_ms": elapsed_ms}
+                try:
+                    from learning_platform.pipeline.errors import classify_error as _ce2
+
+                    _err_code2 = _ce2(event.data.get("error", "")).value
+                except Exception:
+                    _err_code2 = None
                 rows.append(
                     PipelineLogRow(
                         source=source,
+                        source_full=source_full,
+                        source_type=source_type,
                         stage="pipeline",
                         output=str(event.data.get("error", "")),
                         result="error",
                         document_process_id=document_process_id,
+                        document_id=document_id,
+                        stage_output_json=err_output2,
+                        elapsed_ms=elapsed_ms,
+                        error_code=_err_code2,
+                        started_at=_started_at,
+                        completed_at=_completed_at,
                     )
                 )
 

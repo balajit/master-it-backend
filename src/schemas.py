@@ -428,6 +428,23 @@ class CourseStudyPlanResponse(BaseModel):
     )
 
 
+class BookInfo(BaseModel):
+    """Book entry within a bookshelf."""
+
+    id: UUID
+    title: str = ""
+    study_plan_id: UUID | None = None
+
+
+class BookshelfResponse(BaseModel):
+    """Response for GET /api/courses/{course_id}/bookshelf."""
+
+    id: UUID
+    course_id: int
+    name: str = ""
+    books: list[BookInfo] = Field(default_factory=list)
+
+
 # ── Study Plan legacy aliases (kept for backward-compat while old tests exist)
 # TODO: remove once all callers are migrated to the new schema
 StudyPlanLesson = Lesson

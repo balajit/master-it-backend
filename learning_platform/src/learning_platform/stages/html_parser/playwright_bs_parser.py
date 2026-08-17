@@ -692,7 +692,7 @@ async def scrape_page_to_nodes_old(page: Page, url: str) -> list[DocumentNode]:
 
 async def scrape_url_to_canonical_document(
     url: str,
-    walk_child_pages: bool = True,
+    walk_child_pages: bool = False,
     partition_config: Optional[PartitionConfig] = None,
 ) -> DocumentEnvelope:
     """

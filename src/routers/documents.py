@@ -720,6 +720,13 @@ async def _link_document_to_book_shelf(
                         nodes_json=[],
                     )
                 )
+                # Flush ensures CanonicalDocumentRow is inserted into DB transaction memory first
+                if hasattr(session, "flush") and callable(getattr(session, "flush", None)):
+                    try:
+                        await session.flush()
+                    except AttributeError:
+                        pass
+
             session.add(BookShelfDocumentRow(book_shelf_id=shelf.id, document_id=doc_uuid))
             await session.commit()
     except Exception as exc:

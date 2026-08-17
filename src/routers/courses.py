@@ -25,6 +25,8 @@ from database.repositories.learning import (
     get_sections_by_ids,
 )
 from schemas import (
+    BookInfo,
+    BookshelfResponse,
     Chapter,
     Course,
     CourseCreate,
@@ -149,6 +151,39 @@ async def _create_lp_course(
                 owner_id=owner_id,
             )
             session.add(course_row)
+            # Flush course first to satisfy FK (book_shelf.course_id -> lp_courses.id).
+            # Flush is required for Postgres to order parent before child; fake test
+            # sessions without flush are tolerated.
+            if hasattr(session, "flush") and callable(getattr(session, "flush", None)):
+                try:
+                    await session.flush()
+                except Exception as flush_exc:
+                    msg = str(flush_exc).lower()
+                    if "duplicate" in msg or "unique" in msg or "already exists" in msg:
+                        if hasattr(session, "rollback") and callable(
+                            getattr(session, "rollback", None)
+                        ):
+                            try:
+                                await session.rollback()
+                            except Exception:
+                                pass
+                        from sqlalchemy import select
+
+                        existing = (
+                            (
+                                await session.execute(
+                                    select(CourseRow).where(CourseRow.id == lp_course_id)
+                                )
+                            )
+                            .scalars()
+                            .first()
+                        )
+                        if existing is None:
+                            raise
+                        course_row = existing
+                    else:
+                        # FK ordering or other error — re-raise to outer handler
+                        raise
             # Use the id from lp_courses for the shelf's course_id
             session.add(BookShelfRow(name=title, course_id=course_row.id))
             await session.commit()
@@ -252,6 +287,186 @@ async def get_course_study_plan(
         documents=documents_payload,
         chapters=all_chapters,
     )
+
+
+@router.get("/courses/{course_id}/bookshelf", response_model=BookshelfResponse)
+async def get_course_bookshelf(
+    course_id: int,
+    user: dict[str, Any] = Depends(get_current_user),
+) -> BookshelfResponse:
+    """Return the bookshelf for a course with its books.
+
+    Bookshelf is 1:1 with course (lp_book_shelf.course_id == lp_courses.id).
+    Each book exposes {id, title, study_plan_id}. If the shelf does not
+    exist but the course does, an empty shelf is auto-created.
+    """
+    course = await get_course(course_id)
+    if not course:
+        raise HTTPException(status_code=404, detail="Course not found")
+
+    lp_course_id = course_id_to_uuid(course_id)
+    shelf, books = await _get_or_create_bookshelf_with_books(
+        course_id=course_id,
+        lp_course_id=lp_course_id,
+        course_title=str(course.get("title") or ""),
+    )
+
+    # Batch fetch study_plan_id per book.document_id (single latest per document)
+    study_plan_by_doc: dict[UUID, UUID] = {}
+    if books:
+        try:
+            from learning_platform.config import Settings
+            from learning_platform.infrastructure.persistence.engine import create_engine
+            from learning_platform.infrastructure.persistence.models.sequence import StudyPlanRow
+            from learning_platform.infrastructure.persistence.session import create_session_factory
+            from sqlalchemy import select
+            from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+            settings = Settings()
+            engine = create_engine(settings)
+            factory: async_sessionmaker[AsyncSession] = create_session_factory(engine)
+            try:
+                doc_ids = [b.document_id for b in books]
+                async with factory() as session:
+                    # Latest study plan per document (ORDER BY created_at DESC)
+                    # Use DISTINCT ON equivalent via Python dedup since we order globally
+                    stmt = (
+                        select(StudyPlanRow.document_id, StudyPlanRow.id)
+                        .where(StudyPlanRow.document_id.in_(doc_ids))
+                        .order_by(StudyPlanRow.document_id, StudyPlanRow.created_at.desc())
+                    )
+                    rows = (await session.execute(stmt)).all()
+                    for doc_id, plan_id in rows:
+                        if doc_id not in study_plan_by_doc:
+                            study_plan_by_doc[doc_id] = plan_id
+            finally:
+                await engine.dispose()
+        except Exception as exc:
+            logger.warning("Failed to fetch study_plan_ids for bookshelf %s: %s", shelf.id, exc)
+
+    book_infos: list[BookInfo] = []
+    for book in books:
+        book_infos.append(
+            BookInfo(
+                id=book.id,
+                title=book.title or "",
+                study_plan_id=study_plan_by_doc.get(book.document_id),
+            )
+        )
+
+    return BookshelfResponse(
+        id=shelf.id,
+        course_id=course_id,
+        name=shelf.name,
+        books=book_infos,
+    )
+
+
+async def _get_or_create_bookshelf_with_books(
+    course_id: int,
+    lp_course_id: UUID,
+    course_title: str,
+) -> tuple[Any, list[Any]]:
+    """Fetch or auto-create BookShelfRow and its books.
+
+    Returns (shelf_row, list[BookRow]).
+    """
+    from learning_platform.config import Settings
+    from learning_platform.infrastructure.persistence.engine import create_engine
+    from learning_platform.infrastructure.persistence.models.book import (
+        BookRow,
+        BookShelfDocumentRow,
+        BookShelfRow,
+    )
+    from learning_platform.infrastructure.persistence.session import create_session_factory
+    from sqlalchemy import select
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+    from sqlalchemy.exc import IntegrityError
+
+    settings = Settings()
+    engine = create_engine(settings)
+    factory: async_sessionmaker[AsyncSession] = create_session_factory(engine)
+    try:
+        async with factory() as session:
+            shelf = (
+                (
+                    await session.execute(
+                        select(BookShelfRow).where(BookShelfRow.course_id == lp_course_id)
+                    )
+                )
+                .scalars()
+                .first()
+            )
+            if shelf is None:
+                # Per spec: if lp_course does not exist -> 404, else auto-create empty shelf
+                from learning_platform.infrastructure.persistence.models.course import (
+                    CourseRow as LPCourseRow,
+                )
+
+                lp_course = (
+                    (
+                        await session.execute(
+                            select(LPCourseRow).where(LPCourseRow.id == lp_course_id)
+                        )
+                    )
+                    .scalars()
+                    .first()
+                )
+                if lp_course is None:
+                    raise HTTPException(status_code=404, detail="LP course not found")
+                shelf = BookShelfRow(name=course_title, course_id=lp_course_id)
+                session.add(shelf)
+                try:
+                    await session.commit()
+                    await session.refresh(shelf)
+                except IntegrityError:
+                    await session.rollback()
+                    shelf = (
+                        (
+                            await session.execute(
+                                select(BookShelfRow).where(BookShelfRow.course_id == lp_course_id)
+                            )
+                        )
+                        .scalars()
+                        .first()
+                    )
+                    if shelf is None:
+                        raise HTTPException(status_code=500, detail="Failed to create bookshelf")
+                # No books yet for newly created shelf
+                return shelf, []
+
+            # Existing shelf — fetch books by book_shelf_id, fallback via link table
+            books = (
+                (
+                    await session.execute(
+                        select(BookRow)
+                        .where(BookRow.book_shelf_id == shelf.id)
+                        .order_by(BookRow.created_at)
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            if not books:
+                # Legacy path: books linked only via lp_book_shelf_documents
+                books = (
+                    (
+                        await session.execute(
+                            select(BookRow)
+                            .join(
+                                BookShelfDocumentRow,
+                                BookShelfDocumentRow.document_id == BookRow.document_id,
+                            )
+                            .where(BookShelfDocumentRow.book_shelf_id == shelf.id)
+                            .order_by(BookRow.created_at)
+                        )
+                    )
+                    .scalars()
+                    .all()
+                )
+            return shelf, list(books)
+    finally:
+        await engine.dispose()
 
 
 async def _fetch_book_chapters(

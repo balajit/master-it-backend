@@ -5,7 +5,9 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, func
+import uuid
+
+from sqlalchemy import DateTime, ForeignKey, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from learning_platform.infrastructure.persistence.models.base import Base, JsonType
@@ -30,3 +32,9 @@ class CanonicalDocumentRow(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )
+
+    # Wave 5 — denormalized health (additive, nullable, no FK — denorm cache only)
+    last_pipeline_status: Mapped[str | None] = mapped_column(Text, nullable=True)
+    last_pipeline_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_process_id: Mapped[uuid.UUID | None] = mapped_column(nullable=True)
+    downstream_counts: Mapped[dict[str, object] | None] = mapped_column(JsonType, nullable=True)

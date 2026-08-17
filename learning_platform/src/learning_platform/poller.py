@@ -554,6 +554,8 @@ class BookProcessPoller:
                         from pathlib import Path as _Path
 
                         src_label = str(proc.document_id)
+                        _src_full: str | None = None
+                        _src_type: str | None = None
                         try:
                             from learning_platform.infrastructure.persistence.repositories.document_process import (
                                 DocumentProcessRepository as _DPR2,
@@ -564,11 +566,15 @@ class BookProcessPoller:
                                 _rw = await _r.find_by_id(_dpid2)
                                 if _rw is not None:
                                     src_label = _Path(_rw.abs_path).name if _rw.abs_path else _rw.source
+                                    _src_full = _rw.abs_path
+                                    _src_type = getattr(_rw, "source_type", None)
                         except Exception:
                             pass
                         session.add(
                             PipelineLogRow(
                                 source=src_label,
+                                source_full=_src_full,
+                                source_type=_src_type,
                                 stage="book",
                                 output=str(_book_exc)[:1024],
                                 result="error",
@@ -681,6 +687,8 @@ class BookProcessPoller:
                         session.add(
                             PipelineLogRow(
                                 source=src_label,
+                                source_full=doc_proc_row.abs_path,
+                                source_type=getattr(doc_proc_row, "source_type", None),
                                 stage="book",
                                 output=f"book completed for document {proc.document_id}",
                                 result="success",
