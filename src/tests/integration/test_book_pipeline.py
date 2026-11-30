@@ -532,6 +532,110 @@ async def test_book_repository_save_and_reload() -> None:
     assert [blank.blank_id for blank in fill_blank_question.blanks] == [1, 2]
 
 
+@pytest.mark.asyncio
+async def test_equation_producer_repository_api_round_trip() -> None:
+    """Preserve equation content and domain metadata through the API model."""
+    from learning_platform.infrastructure.persistence.models.base import Base
+    from learning_platform.infrastructure.persistence.models.book import (  # noqa: F401
+        BookChapterRow,
+        BookItemRow,
+        BookLessonRow,
+        BookPageRow,
+    )
+    from learning_platform.infrastructure.persistence.repositories.book import (
+        BookRepository,
+    )
+    from learning_platform.models.book import (
+        BookChapter,
+        BookLesson,
+        BookPage,
+        CanonicalBook,
+        EquationItem,
+    )
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
+    from routers.courses import _serialize_item
+    from schemas import EquationItem as ApiEquationItem
+    from schemas import Page as ApiPage
+
+    document_id = uuid4()
+    source_references = ["page/4/line/12", "page/4/span/3"]
+    equation = EquationItem(
+        order=0,
+        latex=r"E = mc^2",
+        label="Mass-energy equivalence",
+        metadata={
+            "is_block": True,
+            "domain_classification": "physics_energy",
+            "chemistry_profile": {
+                "kind": "reaction",
+                "validation": {"status": "valid"},
+            },
+            "physics_profile": {
+                "topic": "relativity",
+                "variables": ["E", "m", "c"],
+            },
+            "problem_solution": {
+                "status": "observed",
+                "steps": [{"kind": "equation", "source_references": source_references}],
+            },
+            "source_references": source_references,
+        },
+    )
+    book = CanonicalBook(
+        document_id=document_id,
+        title="Physics and Chemistry Equations",
+        chapters=[
+            BookChapter(
+                title="Energy",
+                order=0,
+                lessons=[
+                    BookLesson(
+                        title="Mass-energy equivalence",
+                        order=0,
+                        pages=[BookPage(page_number=4, order=0, items=[equation])],
+                    )
+                ],
+            )
+        ],
+    )
+
+    engine = create_async_engine(
+        "sqlite+aiosqlite:///:memory:",
+        echo=False,
+        connect_args={"check_same_thread": False},
+    )
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+
+    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    async with session_factory() as session:
+        repository = BookRepository(session)
+        await repository.save_book(book)
+        await session.commit()
+        reloaded = await repository.find_by_document(document_id)
+
+    await engine.dispose()
+
+    assert reloaded is not None
+    reloaded_item = reloaded.chapters[0].lessons[0].pages[0].items[0]
+    api_page = ApiPage(
+        id=str(reloaded.chapters[0].lessons[0].pages[0].id),
+        page_number=4,
+        order=0,
+        items=[_serialize_item(reloaded_item)],
+    )
+    api_item = api_page.items[0]
+    assert isinstance(api_item, ApiEquationItem)
+    assert api_item.latex == r"E = mc^2"
+    assert api_item.label == "Mass-energy equivalence"
+    assert api_item.metadata.domain_classification == "physics_energy"
+    assert api_item.metadata.chemistry_profile["kind"] == "reaction"
+    assert api_item.metadata.physics_profile["variables"] == ["E", "m", "c"]
+    assert api_item.metadata.problem_solution["status"] == "observed"
+    assert api_item.metadata.source_references == source_references
+
+
 # ── API integration tests (FastAPI + mocked LP DB) ────────────────────────────
 
 
@@ -1036,7 +1140,9 @@ async def test_book_pipeline_run_calls_assembler_and_saves() -> None:
     pipeline._image_repo.hydrate_document_images.assert_awaited_once_with(
         doc_id, fake_doc.nodes
     )
-    pipeline._agent_process_repo.create_entry.assert_awaited_once_with(str(doc_id))
+    pipeline._agent_process_repo.create_entry.assert_awaited_once_with(
+        str(doc_id), document_process_id=None
+    )
 
     assert result.document_id == doc_id
     assert len(result.chapters) == 1

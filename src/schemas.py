@@ -200,6 +200,11 @@ class TableItemMetadata(BaseItemMetadata):
 class EquationItemMetadata(BaseItemMetadata):
     is_block: bool | None = None
     has_mathml: bool | None = None
+    domain_classification: str | None = None
+    chemistry_profile: dict[str, Any] = Field(default_factory=dict)
+    physics_profile: dict[str, Any] = Field(default_factory=dict)
+    problem_solution: dict[str, Any] = Field(default_factory=dict)
+    source_references: list[str] = Field(default_factory=list)
 
 
 class CodeItemMetadata(BaseItemMetadata):
