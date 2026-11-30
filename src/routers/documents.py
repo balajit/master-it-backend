@@ -33,12 +33,8 @@ from uuid import UUID
 
 import portalocker
 from fastapi import APIRouter, Depends, Form, HTTPException, Response, UploadFile
-from learning_platform.service import (
-    LearningPlatformService,
-    get_service,
-    is_url_source,
-    stable_doc_id,
-)
+from learning_platform.core.source_identity import is_url_source
+from learning_platform.service import LearningPlatformService, get_service, stable_doc_id
 from sqlalchemy.exc import IntegrityError
 
 from auth import get_current_user

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Mapping
 from typing import Any
 from uuid import UUID
@@ -494,7 +495,12 @@ async def _fetch_book_chapters(
     )
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-    settings = Settings()
+    settings = Settings(
+        database_url=os.getenv(
+            "DATABASE_URL",
+            "postgresql+asyncpg://postgres_user:secure_password_here@localhost:5433/learning_platform_testing",
+        )
+    )
     engine = create_engine(settings)
     factory: async_sessionmaker[AsyncSession] = create_session_factory(engine)
 

@@ -66,14 +66,9 @@ ban-relative-imports = "all"
 "promote_data.py" = ["E402"]
 "seed.py" = ["E402"]
 
-[tool.uv.workspace]
-members = [
-    "learning_platform",
-]
-
-[tool.uv.sources]
-learning-platform = { workspace = true, editable = true }
-
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["src/tests"]
+
+[tool.uv.sources]
+learning-platform = { path = "../learning_platform", editable = true }
