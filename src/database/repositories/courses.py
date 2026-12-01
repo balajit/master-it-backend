@@ -35,11 +35,7 @@ async def create_course(
     now: str = datetime.now(timezone.utc).isoformat()
     async with AsyncSession(engine) as session:
         existing = (
-            (
-                await session.execute(
-                    select(CourseModel).where(CourseModel.title == title)
-                )
-            )
+            (await session.execute(select(CourseModel).where(CourseModel.title == title)))
             .scalars()
             .first()
         )
@@ -64,11 +60,7 @@ async def create_course(
 async def get_course(course_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         course: CourseModel | None = (
-            (
-                await session.execute(
-                    select(CourseModel).where(CourseModel.id == course_id)
-                )
-            )
+            (await session.execute(select(CourseModel).where(CourseModel.id == course_id)))
             .scalars()
             .first()
         )
@@ -84,17 +76,15 @@ async def get_course(course_id: int) -> dict[str, Any] | None:
             "owner_id": course.owner_id,
             "created_at": course.created_at,
             "updated_at": course.updated_at,
+            "provisioning_status": course.provisioning_status,
+            "provisioning_error": course.provisioning_error,
         }
 
 
 async def list_courses() -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         courses: list[CourseModel] = (
-            (
-                await session.execute(
-                    select(CourseModel).order_by(CourseModel.created_at.desc())
-                )
-            )
+            (await session.execute(select(CourseModel).order_by(CourseModel.created_at.desc())))
             .scalars()
             .all()
         )
@@ -109,6 +99,8 @@ async def list_courses() -> list[dict[str, Any]]:
                 "owner_id": c.owner_id,
                 "created_at": c.created_at,
                 "updated_at": c.updated_at,
+                "provisioning_status": c.provisioning_status,
+                "provisioning_error": c.provisioning_error,
             }
             for c in courses
         ]
@@ -116,8 +108,22 @@ async def list_courses() -> list[dict[str, Any]]:
 
 async def delete_course(course_id: int) -> bool:
     async with AsyncSession(engine) as session:
-        result = await session.execute(
-            delete(CourseModel).where(CourseModel.id == course_id)
-        )
+        result = await session.execute(delete(CourseModel).where(CourseModel.id == course_id))
         await session.commit()
         return result.rowcount > 0
+
+
+async def update_course_provisioning(
+    course_id: int, status: str, error: str | None = None
+) -> bool:
+    """Record durable LP mirror provisioning state for retries and clients."""
+    from sqlalchemy import update
+
+    async with AsyncSession(engine) as session:
+        result = await session.execute(
+            update(CourseModel)
+            .where(CourseModel.id == course_id)
+            .values(provisioning_status=status, provisioning_error=error)
+        )
+        await session.commit()
+        return bool(result.rowcount)

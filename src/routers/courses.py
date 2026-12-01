@@ -12,17 +12,22 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 
 from auth import get_current_user
+from authorization import (
+    require_course_access,
+    require_course_manager,
+    require_instructor_or_admin,
+)
 from database import (
     create_course,
     delete_course,
     get_course,
     get_documents_by_course,
     list_courses,
+    update_course_provisioning,
 )
 from database.repositories.courses import course_id_to_uuid
 from database.repositories.learning import (
     get_lessons_by_plan_ids_for_course,
-    get_lessons_by_titles_for_course,
     get_sections_by_ids,
 )
 from schemas import (
@@ -54,6 +59,7 @@ async def get_courses(
 async def add_course(
     course: CourseCreate, user: dict[str, Any] = Depends(get_current_user)
 ) -> Course:
+    require_instructor_or_admin(user)
     logger.info(
         "Creating course '%s' by user %s (%s)",
         course.title,
@@ -73,6 +79,8 @@ async def add_course(
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     logger.info("Course created with id=%d", course_id)
+    provisioning_status: str = "ready"
+    provisioning_error: str | None = None
     try:
         await _create_lp_course(
             course_id=course_id,
@@ -84,13 +92,38 @@ async def add_course(
             owner_id=user["id"],
         )
     except Exception as exc:
+        provisioning_status = "failed"
+        provisioning_error = "LP provisioning failed"
+        try:
+            await update_course_provisioning(course_id, provisioning_status, provisioning_error)
+        except Exception as state_error:
+            logger.error(
+                "Unable to persist provisioning failure for course %d: %s",
+                course_id,
+                state_error,
+            )
         logger.warning(
             "LP course sync failed for course %d (title=%r): %s",
             course_id,
             course.title,
             exc,
         )
-    return Course(id=course_id, **course.model_dump(), owner_id=user["id"])
+    else:
+        try:
+            await update_course_provisioning(course_id, provisioning_status)
+        except Exception as state_error:
+            logger.error(
+                "Unable to persist provisioning success for course %d: %s",
+                course_id,
+                state_error,
+            )
+    return Course(
+        id=course_id,
+        **course.model_dump(),
+        owner_id=user["id"],
+        provisioning_status=provisioning_status,
+        provisioning_error=provisioning_error,
+    )
 
 
 async def _create_book_shelf(course_id: int, title: str) -> None:
@@ -201,10 +234,38 @@ async def _create_lp_course(
 async def delete_course_endpoint(
     course_id: int, user: dict[str, Any] = Depends(get_current_user)
 ) -> None:
+    await require_course_manager(course_id, user)
     deleted: bool = await delete_course(course_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Course not found")
     logger.info("Course %d deleted by user %s", course_id, user["id"])
+
+
+@router.post("/courses/{course_id}/provision", response_model=Course)
+async def retry_course_provisioning(
+    course_id: int, user: dict[str, Any] = Depends(get_current_user)
+) -> Course:
+    """Retry a failed LP mirror provisioning operation explicitly."""
+    course = await require_course_manager(course_id, user)
+    await update_course_provisioning(course_id, "pending")
+    try:
+        await _create_lp_course(
+            course_id=course_id,
+            title=course["title"],
+            description=course["description"],
+            number_of_credits=course["number_of_credits"],
+            difficulty=course["difficulty"],
+            status=course["status"],
+            owner_id=course["owner_id"],
+        )
+        await update_course_provisioning(course_id, "ready")
+    except Exception as error:
+        await update_course_provisioning(course_id, "failed", "LP provisioning retry failed")
+        raise HTTPException(status_code=502, detail="LP provisioning retry failed") from error
+    updated = await get_course(course_id)
+    if updated is None:
+        raise HTTPException(status_code=404, detail="Course not found")
+    return Course(**updated)
 
 
 @router.get("/courses/{course_id}/study-plan", response_model=CourseStudyPlanResponse)
@@ -225,6 +286,7 @@ async def get_course_study_plan(
     course = await get_course(course_id)
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
+    await require_course_access(course_id, user, course)
 
     documents = await get_documents_by_course(course_id)
 
@@ -487,9 +549,6 @@ async def _fetch_book_chapters(
     from learning_platform.infrastructure.persistence.repositories.book import (
         BookRepository,
     )
-    from learning_platform.infrastructure.persistence.repositories.learning_unit import (
-        LearningUnitRepository,
-    )
     from learning_platform.infrastructure.persistence.session import (
         create_session_factory,
     )
@@ -510,37 +569,18 @@ async def _fetch_book_chapters(
         async with factory() as session:
             repo = BookRepository(session)
             book = await repo.find_by_document(doc_uuid)
-            unit_repo = LearningUnitRepository(session)
-            learning_units = await unit_repo.find_by_document(doc_uuid)
 
         if book is None:
             return []
 
-        unit_title_by_id: dict[UUID, str] = {
-            unit.id: unit.title.strip()
-            for unit in learning_units
-            if unit.title and unit.title.strip()
-        }
-
         plan_lesson_ids: list[str] = []
-        lesson_titles: set[str] = set()
         for bc in book.chapters:
             for bl in bc.lessons:
                 if bl.unit_id is not None:
                     plan_lesson_ids.append(str(bl.unit_id))
-                    unit_title = unit_title_by_id.get(bl.unit_id, "").strip()
-                    if unit_title:
-                        lesson_titles.add(unit_title)
-                lesson_title = bl.title.strip()
-                if lesson_title:
-                    lesson_titles.add(lesson_title)
 
         lesson_rows_by_plan_id = await get_lessons_by_plan_ids_for_course(
             course_id, plan_lesson_ids
-        )
-        lesson_rows_by_title = await get_lessons_by_titles_for_course(
-            course_id,
-            list(lesson_titles),
         )
         plan_to_lesson: dict[str, dict[str, Any]] = {
             str(row["plan_lesson_id"]): row
@@ -548,23 +588,10 @@ async def _fetch_book_chapters(
             if row.get("plan_lesson_id")
         }
 
-        title_to_lessons: dict[str, list[dict[str, Any]]] = {}
-        for row in lesson_rows_by_title:
-            raw_title = row.get("title")
-            if raw_title is None:
-                continue
-            title = str(raw_title).strip()
-            if not title:
-                continue
-            title_to_lessons.setdefault(title.lower(), []).append(row)
-
-        for rows in title_to_lessons.values():
-            rows.sort(key=lambda value: (value.get("display_order", 0), value.get("id", 0)))
-
         section_ids_seen: list[int] = list(
             {
                 int(row["section_id"])
-                for row in [*lesson_rows_by_plan_id, *lesson_rows_by_title]
+                for row in lesson_rows_by_plan_id
                 if isinstance(row.get("section_id"), int)
             }
         )
@@ -599,26 +626,12 @@ async def _fetch_book_chapters(
                     lesson_row = None
 
                 if lesson_row is None:
-                    fallback_titles: list[str] = []
-                    lesson_title = bl.title.strip()
-                    if lesson_title:
-                        fallback_titles.append(lesson_title)
-                    if bl.unit_id is not None:
-                        unit_title = unit_title_by_id.get(bl.unit_id, "").strip()
-                        if unit_title and unit_title not in fallback_titles:
-                            fallback_titles.append(unit_title)
-
-                    for fallback_title in fallback_titles:
-                        candidates = title_to_lessons.get(fallback_title.lower(), [])
-                        available = [
-                            row
-                            for row in candidates
-                            if isinstance(row.get("id"), int)
-                            and row["id"] not in assigned_lesson_ids
-                        ]
-                        if available:
-                            lesson_row = available[0]
-                            break
+                    logger.warning(
+                        "No LearningUnit UUID mapping for book lesson %s in course %d; "
+                        "content is returned without backend progress identity",
+                        bl.id,
+                        course_id,
+                    )
 
                 if lesson_row and isinstance(lesson_row.get("id"), int):
                     raw_lesson_id = lesson_row.get("id")

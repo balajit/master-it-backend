@@ -40,11 +40,7 @@ async def create_unit(
     now = _now()
     async with AsyncSession(engine) as session:
         course = (
-            (
-                await session.execute(
-                    select(CourseModel).where(CourseModel.id == course_id)
-                )
-            )
+            (await session.execute(select(CourseModel).where(CourseModel.id == course_id)))
             .scalars()
             .first()
         )
@@ -120,11 +116,7 @@ async def update_unit(
 async def delete_unit(unit_id: int) -> bool:
     async with AsyncSession(engine) as session:
         sections = (
-            (
-                await session.execute(
-                    select(SectionModel).where(SectionModel.unit_id == unit_id)
-                )
-            )
+            (await session.execute(select(SectionModel).where(SectionModel.unit_id == unit_id)))
             .scalars()
             .all()
         )
@@ -184,11 +176,7 @@ async def create_section(
 async def get_section(section_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         section = (
-            (
-                await session.execute(
-                    select(SectionModel).where(SectionModel.id == section_id)
-                )
-            )
+            (await session.execute(select(SectionModel).where(SectionModel.id == section_id)))
             .scalars()
             .first()
         )
@@ -221,11 +209,7 @@ async def update_section(
 ) -> bool:
     async with AsyncSession(engine) as session:
         section = (
-            (
-                await session.execute(
-                    select(SectionModel).where(SectionModel.id == section_id)
-                )
-            )
+            (await session.execute(select(SectionModel).where(SectionModel.id == section_id)))
             .scalars()
             .first()
         )
@@ -245,20 +229,14 @@ async def update_section(
 async def delete_section(section_id: int) -> bool:
     async with AsyncSession(engine) as session:
         await _delete_section_children(session, section_id)
-        result = await session.execute(
-            delete(SectionModel).where(SectionModel.id == section_id)
-        )
+        result = await session.execute(delete(SectionModel).where(SectionModel.id == section_id))
         await session.commit()
         return result.rowcount > 0
 
 
 async def _delete_section_children(session: AsyncSession, section_id: int) -> None:
-    await session.execute(
-        delete(LessonModel).where(LessonModel.section_id == section_id)
-    )
-    await session.execute(
-        delete(PracticeModel).where(PracticeModel.section_id == section_id)
-    )
+    await session.execute(delete(LessonModel).where(LessonModel.section_id == section_id))
+    await session.execute(delete(PracticeModel).where(PracticeModel.section_id == section_id))
     await session.execute(delete(QuizModel).where(QuizModel.section_id == section_id))
 
 
@@ -288,11 +266,7 @@ async def create_lesson(
     now = _now()
     async with AsyncSession(engine) as session:
         section = (
-            (
-                await session.execute(
-                    select(SectionModel).where(SectionModel.id == section_id)
-                )
-            )
+            (await session.execute(select(SectionModel).where(SectionModel.id == section_id)))
             .scalars()
             .first()
         )
@@ -317,11 +291,7 @@ async def create_lesson(
 async def get_lesson(lesson_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         lesson = (
-            (
-                await session.execute(
-                    select(LessonModel).where(LessonModel.id == lesson_id)
-                )
-            )
+            (await session.execute(select(LessonModel).where(LessonModel.id == lesson_id)))
             .scalars()
             .first()
         )
@@ -355,11 +325,7 @@ async def update_lesson(
 ) -> bool:
     async with AsyncSession(engine) as session:
         lesson = (
-            (
-                await session.execute(
-                    select(LessonModel).where(LessonModel.id == lesson_id)
-                )
-            )
+            (await session.execute(select(LessonModel).where(LessonModel.id == lesson_id)))
             .scalars()
             .first()
         )
@@ -380,9 +346,7 @@ async def update_lesson(
 
 async def delete_lesson(lesson_id: int) -> bool:
     async with AsyncSession(engine) as session:
-        result = await session.execute(
-            delete(LessonModel).where(LessonModel.id == lesson_id)
-        )
+        result = await session.execute(delete(LessonModel).where(LessonModel.id == lesson_id))
         await session.commit()
         return result.rowcount > 0
 
@@ -414,11 +378,7 @@ async def create_practice(
     now = _now()
     async with AsyncSession(engine) as session:
         section = (
-            (
-                await session.execute(
-                    select(SectionModel).where(SectionModel.id == section_id)
-                )
-            )
+            (await session.execute(select(SectionModel).where(SectionModel.id == section_id)))
             .scalars()
             .first()
         )
@@ -442,11 +402,7 @@ async def create_practice(
 async def get_practice(practice_id: uuid.UUID) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         practice = (
-            (
-                await session.execute(
-                    select(PracticeModel).where(PracticeModel.id == practice_id)
-                )
-            )
+            (await session.execute(select(PracticeModel).where(PracticeModel.id == practice_id)))
             .scalars()
             .first()
         )
@@ -480,11 +436,7 @@ async def update_practice(
 ) -> bool:
     async with AsyncSession(engine) as session:
         practice = (
-            (
-                await session.execute(
-                    select(PracticeModel).where(PracticeModel.id == practice_id)
-                )
-            )
+            (await session.execute(select(PracticeModel).where(PracticeModel.id == practice_id)))
             .scalars()
             .first()
         )
@@ -523,6 +475,8 @@ def _practice_to_dict(practice: PracticeModel) -> dict[str, Any]:
         "practice_type": practice.practice_type,
         "created_at": practice.created_at,
         "updated_at": practice.updated_at,
+        "answer_key": practice.answer_key,
+        "assessment_version": practice.assessment_version,
     }
 
 
@@ -536,11 +490,7 @@ async def create_quiz(
     now = _now()
     async with AsyncSession(engine) as session:
         section = (
-            (
-                await session.execute(
-                    select(SectionModel).where(SectionModel.id == section_id)
-                )
-            )
+            (await session.execute(select(SectionModel).where(SectionModel.id == section_id)))
             .scalars()
             .first()
         )
@@ -573,11 +523,7 @@ async def get_quiz(quiz_id: uuid.UUID) -> dict[str, Any] | None:
 async def list_quizzes(section_id: int) -> list[dict[str, Any]]:
     async with AsyncSession(engine) as session:
         quizzes = (
-            (
-                await session.execute(
-                    select(QuizModel).where(QuizModel.section_id == section_id)
-                )
-            )
+            (await session.execute(select(QuizModel).where(QuizModel.section_id == section_id)))
             .scalars()
             .all()
         )
@@ -617,6 +563,8 @@ def _quiz_to_dict(quiz: QuizModel) -> dict[str, Any]:
         "title": quiz.title,
         "created_at": quiz.created_at,
         "updated_at": quiz.updated_at,
+        "answer_key": quiz.answer_key,
+        "assessment_version": quiz.assessment_version,
     }
 
 
@@ -781,9 +729,7 @@ async def get_quiz_progress_for_user(
 # ── User Lesson Progress ────────────────────────────────────────────────────
 
 
-async def get_user_lesson_progress(
-    user_id: int, lesson_id: int
-) -> dict[str, Any] | None:
+async def get_user_lesson_progress(user_id: int, lesson_id: int) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = (
             (
@@ -903,9 +849,7 @@ async def upsert_user_practice_progress(
 # ── User Quiz Progress ──────────────────────────────────────────────────────
 
 
-async def get_user_quiz_progress(
-    user_id: int, quiz_id: uuid.UUID
-) -> dict[str, Any] | None:
+async def get_user_quiz_progress(user_id: int, quiz_id: uuid.UUID) -> dict[str, Any] | None:
     async with AsyncSession(engine) as session:
         result = (
             (
@@ -988,9 +932,7 @@ async def get_all_user_progress(user_id: int) -> dict[str, list[dict[str, Any]]]
         quizzes = (
             (
                 await session.execute(
-                    select(UserQuizProgressModel).where(
-                        UserQuizProgressModel.user_id == user_id
-                    )
+                    select(UserQuizProgressModel).where(UserQuizProgressModel.user_id == user_id)
                 )
             )
             .scalars()
@@ -1044,9 +986,7 @@ async def get_lessons_by_plan_ids(plan_lesson_ids: list[str]) -> list[dict[str, 
         rows = (
             (
                 await session.execute(
-                    select(LessonModel).where(
-                        LessonModel.plan_lesson_id.in_(plan_lesson_ids)
-                    )
+                    select(LessonModel).where(LessonModel.plan_lesson_id.in_(plan_lesson_ids))
                 )
             )
             .scalars()
@@ -1126,11 +1066,7 @@ async def get_sections_by_ids(section_ids: list[int]) -> list[dict[str, Any]]:
         return []
     async with AsyncSession(engine) as session:
         rows = (
-            (
-                await session.execute(
-                    select(SectionModel).where(SectionModel.id.in_(section_ids))
-                )
-            )
+            (await session.execute(select(SectionModel).where(SectionModel.id.in_(section_ids))))
             .scalars()
             .all()
         )

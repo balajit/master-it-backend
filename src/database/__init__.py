@@ -34,6 +34,7 @@ from database.repositories.courses import (
     delete_course,
     get_course,
     list_courses,
+    update_course_provisioning,
 )
 from database.repositories.documents import (
     attach_document_to_course,

@@ -35,8 +35,8 @@ def mock_user() -> dict[str, Any]:
         "picture_url": "",
         "phone": "",
         "auth_provider": "local",
-        "roles": ["Student"],
-        "permissions": ["course:browse"],
+        "roles": ["Instructor"],
+        "permissions": ["course:browse", "course:write"],
     }
 
 
@@ -159,15 +159,11 @@ class TestAuthentication:
     def teardown_method(self) -> None:
         app.dependency_overrides.clear()
 
-    def _test_unauthenticated(
-        self, method: str, url: str, json: dict | None = None
-    ) -> int:
+    def _test_unauthenticated(self, method: str, url: str, json: dict | None = None) -> int:
         transport = ASGITransport(app=app)
 
         async def _run() -> int:
-            async with AsyncClient(
-                transport=transport, base_url="http://test"
-            ) as client:
+            async with AsyncClient(transport=transport, base_url="http://test") as client:
                 resp = await client.request(method, url, json=json)
                 return resp.status_code
 
@@ -177,10 +173,7 @@ class TestAuthentication:
         assert self._test_unauthenticated("GET", "/api/courses/1/units") == 401
 
     def test_create_unit_no_auth(self) -> None:
-        assert (
-            self._test_unauthenticated("POST", "/api/courses/1/units", {"title": "X"})
-            == 401
-        )
+        assert self._test_unauthenticated("POST", "/api/courses/1/units", {"title": "X"}) == 401
 
     def test_get_unit_no_auth(self) -> None:
         assert self._test_unauthenticated("GET", "/api/units/1") == 401
@@ -195,40 +188,24 @@ class TestAuthentication:
         assert self._test_unauthenticated("GET", "/api/units/1/sections") == 401
 
     def test_create_section_no_auth(self) -> None:
-        assert (
-            self._test_unauthenticated("POST", "/api/units/1/sections", {"title": "X"})
-            == 401
-        )
+        assert self._test_unauthenticated("POST", "/api/units/1/sections", {"title": "X"}) == 401
 
     def test_get_section_no_auth(self) -> None:
         assert self._test_unauthenticated("GET", "/api/sections/1") == 401
 
     def test_create_lesson_no_auth(self) -> None:
-        assert (
-            self._test_unauthenticated(
-                "POST", "/api/sections/1/lessons", {"title": "X"}
-            )
-            == 401
-        )
+        assert self._test_unauthenticated("POST", "/api/sections/1/lessons", {"title": "X"}) == 401
 
     def test_get_lesson_no_auth(self) -> None:
         assert self._test_unauthenticated("GET", "/api/lessons/1") == 401
 
     def test_create_practice_no_auth(self) -> None:
         assert (
-            self._test_unauthenticated(
-                "POST", "/api/sections/1/practices", {"title": "X"}
-            )
-            == 401
+            self._test_unauthenticated("POST", "/api/sections/1/practices", {"title": "X"}) == 401
         )
 
     def test_create_quiz_no_auth(self) -> None:
-        assert (
-            self._test_unauthenticated(
-                "POST", "/api/sections/1/quizzes", {"title": "X"}
-            )
-            == 401
-        )
+        assert self._test_unauthenticated("POST", "/api/sections/1/quizzes", {"title": "X"}) == 401
 
     def test_v1_unit_no_auth(self) -> None:
         assert self._test_unauthenticated("GET", "/api/v1/units/1") == 401
@@ -308,9 +285,7 @@ class TestUnitsCRUD:
 
     def test_create_unit_course_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.learning.get_course", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.learning.get_course", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -367,9 +342,7 @@ class TestUnitsCRUD:
 
     def test_list_units_course_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.learning.get_course", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.learning.get_course", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -397,9 +370,7 @@ class TestUnitsCRUD:
 
     def test_get_unit_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.learning.get_unit", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.learning.get_unit", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -517,18 +488,14 @@ class TestSectionsCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.post(
-                        "/api/units/1/sections", json={"title": "Section 1"}
-                    )
+                    resp = await c.post("/api/units/1/sections", json={"title": "Section 1"})
                     return resp.status_code
 
         assert asyncio.run(_run()) == 201
 
     def test_create_section_unit_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.learning.get_unit", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.learning.get_unit", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -708,9 +675,7 @@ class TestLessonsCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.post(
-                        "/api/sections/999/lessons", json={"title": "X"}
-                    )
+                    resp = await c.post("/api/sections/999/lessons", json={"title": "X"})
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -734,9 +699,7 @@ class TestLessonsCRUD:
 
     def test_get_lesson_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.learning.get_lesson", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.learning.get_lesson", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -869,9 +832,7 @@ class TestPracticesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.post(
-                        "/api/sections/1/practices", json={"title": "Practice 1"}
-                    )
+                    resp = await c.post("/api/sections/1/practices", json={"title": "Practice 1"})
                     return resp.status_code
 
         assert asyncio.run(_run()) == 201
@@ -886,9 +847,7 @@ class TestPracticesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get(
-                        "/api/practices/11111111-1111-1111-1111-111111111111"
-                    )
+                    resp = await c.get("/api/practices/11111111-1111-1111-1111-111111111111")
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -905,9 +864,7 @@ class TestPracticesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get(
-                        "/api/practices/00000000-0000-0000-0000-000000000000"
-                    )
+                    resp = await c.get("/api/practices/00000000-0000-0000-0000-000000000000")
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -935,9 +892,7 @@ class TestPracticesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.delete(
-                        "/api/practices/11111111-1111-1111-1111-111111111111"
-                    )
+                    resp = await c.delete("/api/practices/11111111-1111-1111-1111-111111111111")
                     return resp.status_code
 
         assert asyncio.run(_run()) == 204
@@ -972,9 +927,7 @@ class TestQuizzesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.post(
-                        "/api/sections/1/quizzes", json={"title": "Quiz 1"}
-                    )
+                    resp = await c.post("/api/sections/1/quizzes", json={"title": "Quiz 1"})
                     return resp.status_code
 
         assert asyncio.run(_run()) == 201
@@ -989,9 +942,7 @@ class TestQuizzesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get(
-                        "/api/quizzes/22222222-2222-2222-2222-222222222222"
-                    )
+                    resp = await c.get("/api/quizzes/22222222-2222-2222-2222-222222222222")
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -1000,15 +951,11 @@ class TestQuizzesCRUD:
 
     def test_get_quiz_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.learning.get_quiz", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.learning.get_quiz", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get(
-                        "/api/quizzes/00000000-0000-0000-0000-000000000000"
-                    )
+                    resp = await c.get("/api/quizzes/00000000-0000-0000-0000-000000000000")
                     return resp.status_code
 
         assert asyncio.run(_run()) == 404
@@ -1036,9 +983,7 @@ class TestQuizzesCRUD:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.delete(
-                        "/api/quizzes/22222222-2222-2222-2222-222222222222"
-                    )
+                    resp = await c.delete("/api/quizzes/22222222-2222-2222-2222-222222222222")
                     return resp.status_code
 
         assert asyncio.run(_run()) == 204
@@ -1077,9 +1022,7 @@ class TestV1StudyPage:
 
     def test_get_unit_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.v1.get_unit_details", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.v1.get_unit_details", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -1189,9 +1132,7 @@ class TestV1QuizSubmission:
 
     def test_submit_quiz_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.v1.get_quiz", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.v1.get_quiz", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -1289,9 +1230,7 @@ class TestV1PracticeSubmission:
                     new_callable=AsyncMock,
                     return_value=None,
                 ),
-                patch(
-                    "routers.v1.upsert_user_practice_progress", new_callable=AsyncMock
-                ),
+                patch("routers.v1.upsert_user_practice_progress", new_callable=AsyncMock),
                 patch("routers.v1.invalidate_study_page_cache"),
             ):
                 async with httpx.AsyncClient(
@@ -1330,9 +1269,7 @@ class TestV1PracticeSubmission:
                     new_callable=AsyncMock,
                     return_value=None,
                 ),
-                patch(
-                    "routers.v1.upsert_user_practice_progress", new_callable=AsyncMock
-                ),
+                patch("routers.v1.upsert_user_practice_progress", new_callable=AsyncMock),
                 patch("routers.v1.invalidate_study_page_cache"),
             ):
                 async with httpx.AsyncClient(
@@ -1373,9 +1310,7 @@ class TestV1PracticeSubmission:
                         "status": "ATTEMPTED",
                     },
                 ),
-                patch(
-                    "routers.v1.upsert_user_practice_progress", new_callable=AsyncMock
-                ),
+                patch("routers.v1.upsert_user_practice_progress", new_callable=AsyncMock),
                 patch("routers.v1.invalidate_study_page_cache"),
             ):
                 async with httpx.AsyncClient(
@@ -1416,9 +1351,7 @@ class TestV1PracticeSubmission:
                         "status": "MASTERED",
                     },
                 ),
-                patch(
-                    "routers.v1.upsert_user_practice_progress", new_callable=AsyncMock
-                ),
+                patch("routers.v1.upsert_user_practice_progress", new_callable=AsyncMock),
                 patch("routers.v1.invalidate_study_page_cache"),
             ):
                 async with httpx.AsyncClient(
@@ -1436,9 +1369,7 @@ class TestV1PracticeSubmission:
 
     def test_submit_practice_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.v1.get_practice", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.v1.get_practice", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -1470,9 +1401,7 @@ class TestV1PracticeSubmission:
                     new_callable=AsyncMock,
                     return_value=None,
                 ),
-                patch(
-                    "routers.v1.upsert_user_practice_progress", new_callable=AsyncMock
-                ),
+                patch("routers.v1.upsert_user_practice_progress", new_callable=AsyncMock),
                 patch("routers.v1.invalidate_study_page_cache"),
             ):
                 async with httpx.AsyncClient(
@@ -1581,9 +1510,7 @@ class TestV1ProgressUpdates:
 
     def test_update_lesson_progress_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.v1.get_lesson", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.v1.get_lesson", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -1608,9 +1535,7 @@ class TestV1ProgressUpdates:
                     new_callable=AsyncMock,
                     return_value=MOCK_SECTION,
                 ),
-                patch(
-                    "routers.v1.upsert_user_practice_progress", new_callable=AsyncMock
-                ),
+                patch("routers.v1.upsert_user_practice_progress", new_callable=AsyncMock),
                 patch(
                     "routers.v1.get_user_practice_progress",
                     new_callable=AsyncMock,
@@ -1633,9 +1558,7 @@ class TestV1ProgressUpdates:
 
     def test_update_practice_progress_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.v1.get_practice", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.v1.get_practice", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -1683,9 +1606,7 @@ class TestV1ProgressUpdates:
 
     def test_update_quiz_progress_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.v1.get_quiz", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.v1.get_quiz", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -1937,9 +1858,7 @@ class TestV1GetEntitiesWithProgress:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get(
-                        "/api/v1/practices/11111111-1111-1111-1111-111111111111"
-                    )
+                    resp = await c.get("/api/v1/practices/11111111-1111-1111-1111-111111111111")
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -1964,9 +1883,7 @@ class TestV1GetEntitiesWithProgress:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get(
-                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222"
-                    )
+                    resp = await c.get("/api/v1/quizzes/22222222-2222-2222-2222-222222222222")
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -1990,9 +1907,7 @@ class TestV1GetEntitiesWithProgress:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    resp = await c.get(
-                        "/api/v1/quizzes/22222222-2222-2222-2222-222222222222"
-                    )
+                    resp = await c.get("/api/v1/quizzes/22222222-2222-2222-2222-222222222222")
                     return resp.status_code, resp.json()
 
         status, data = asyncio.run(_run())
@@ -2048,9 +1963,7 @@ class TestV1Courses:
 
     def test_get_course_not_found(self) -> None:
         async def _run() -> int:
-            with patch(
-                "routers.v1.get_course", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.v1.get_course", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:

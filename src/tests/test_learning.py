@@ -35,8 +35,8 @@ def mock_user() -> dict[str, Any]:
         "picture_url": "",
         "phone": "",
         "auth_provider": "local",
-        "roles": ["Student"],
-        "permissions": ["course:browse"],
+        "roles": ["Instructor"],
+        "permissions": ["course:browse", "course:write"],
     }
 
 
@@ -151,9 +151,7 @@ class TestUnits:
         _mock_deps(app, mock_user)
 
         async def _run():
-            with patch(
-                "routers.learning.get_course", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.learning.get_course", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
@@ -292,9 +290,7 @@ class TestSections:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.post(
-                        "/api/units/1/sections", json={"title": "Section 1"}
-                    )
+                    return await c.post("/api/units/1/sections", json={"title": "Section 1"})
 
         resp = asyncio.run(_run())
         assert resp.status_code == 201
@@ -533,9 +529,7 @@ class TestPractices:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.delete(
-                        "/api/practices/00000000-0000-0000-0000-000000000000"
-                    )
+                    return await c.delete("/api/practices/00000000-0000-0000-0000-000000000000")
 
         resp = asyncio.run(_run())
         assert resp.status_code == 204
@@ -566,9 +560,7 @@ class TestQuizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.post(
-                        "/api/sections/1/quizzes", json={"title": "Quiz 1"}
-                    )
+                    return await c.post("/api/sections/1/quizzes", json={"title": "Quiz 1"})
 
         resp = asyncio.run(_run())
         assert resp.status_code == 201
@@ -585,9 +577,7 @@ class TestQuizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.get(
-                        "/api/quizzes/00000000-0000-0000-0000-000000000000"
-                    )
+                    return await c.get("/api/quizzes/00000000-0000-0000-0000-000000000000")
 
         resp = asyncio.run(_run())
         assert resp.status_code == 200
@@ -620,9 +610,7 @@ class TestQuizzes:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as c:
-                    return await c.delete(
-                        "/api/quizzes/00000000-0000-0000-0000-000000000000"
-                    )
+                    return await c.delete("/api/quizzes/00000000-0000-0000-0000-000000000000")
 
         resp = asyncio.run(_run())
         assert resp.status_code == 204

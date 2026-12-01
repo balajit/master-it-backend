@@ -13,6 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from learning_platform.agents.curator import CuratorAgent
 
 from auth import get_current_user
+from authorization import (
+    course_id_for_section,
+    require_course_access,
+    require_course_manager,
+    require_enrollment,
+)
 from database import (
     get_all_user_progress,
     get_course,
@@ -20,6 +26,7 @@ from database import (
     get_practice,
     get_quiz,
     get_section,
+    get_unit,
     get_user_lesson_progress,
     get_user_practice_progress,
     get_user_quiz_progress,
@@ -63,6 +70,7 @@ from schemas import (
     UserQuizProgressUpdate,
 )
 from services.enrollment import check_and_unlock_next_section, provision_enrollment
+from services.assessment import evaluate_answers, record_verified_attempt
 from services.flashcard_generator import FlashCardGenerator
 from services.flashcards import generate_flashcards
 from services.learning import (
@@ -109,6 +117,15 @@ async def _resolve_unit_id_from_quiz(quiz_id: uuid.UUID) -> int | None:
     return section["unit_id"] if section else None
 
 
+async def _require_item_enrollment(unit_id: int | None, user_id: int) -> None:
+    if unit_id is None:
+        raise HTTPException(status_code=404, detail="Learning unit not found")
+    unit = await get_unit(unit_id)
+    if not unit:
+        raise HTTPException(status_code=404, detail="Learning unit not found")
+    await require_enrollment(int(unit["course_id"]), user_id)
+
+
 # ── Courses ─────────────────────────────────────────────────────────────────
 
 
@@ -142,6 +159,10 @@ async def get_unit_v1(
     result = await get_unit_details(unit_id=unit_id, user_id=user["id"])
     if not result:
         raise HTTPException(status_code=404, detail="Unit not found")
+    unit = await get_unit(unit_id)
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_enrollment(int(unit["course_id"]), user["id"])
     return result
 
 
@@ -156,6 +177,7 @@ async def get_lesson_v1(
     lesson = await get_lesson(lesson_id)
     if not lesson:
         raise HTTPException(status_code=404, detail="Lesson not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_lesson(lesson_id), user["id"])
     progress = await get_user_lesson_progress(user["id"], lesson_id)
     status = determine_lesson_status(progress)
     return LessonResponse(
@@ -182,6 +204,7 @@ async def get_practice_v1(
     practice = await get_practice(practice_id)
     if not practice:
         raise HTTPException(status_code=404, detail="Practice not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_practice(practice_id), user["id"])
     progress = await get_user_practice_progress(user["id"], practice_id)
     status = determine_practice_status(progress, practice["required_correct"])
     req: int = practice["required_correct"]
@@ -214,17 +237,38 @@ async def submit_practice_v1(
     practice = await get_practice(practice_id)
     if not practice:
         raise HTTPException(status_code=404, detail="Practice not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_practice(practice_id), user["id"])
+    if practice.get("answer_key") is None:
+        raise HTTPException(
+            status_code=409, detail="Assessment is not configured for verification"
+        )
+    try:
+        score = evaluate_answers(payload.answers, practice["answer_key"])
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    passing_score = (
+        practice["required_correct"] / practice["total_questions"] * 100
+        if practice["total_questions"]
+        else 100.0
+    )
+    await record_verified_attempt(
+        student_id=user["id"],
+        assessment_id=practice_id,
+        assessment_type="practice",
+        assessment_version=str(practice["assessment_version"]),
+        answers=payload.answers,
+        score=score,
+        passing_score=passing_score,
+    )
 
-    score: float = payload.score
+    score: float = score
     required: int = practice["required_correct"]
     passed: bool = score >= required if required > 0 else score > 0
 
     progress = await get_user_practice_progress(user["id"], practice_id)
     attempts: int = (progress["attempts"] if progress else 0) + 1
     best_score: float = max(score, progress["best_score"] if progress else 0.0)
-    status: str = (
-        ProgressStatus.MASTERED.value if passed else ProgressStatus.ATTEMPTED.value
-    )
+    status: str = ProgressStatus.MASTERED.value if passed else ProgressStatus.ATTEMPTED.value
 
     await upsert_user_practice_progress(
         user_id=user["id"],
@@ -266,6 +310,7 @@ async def get_quiz_v1(
     quiz = await get_quiz(quiz_id)
     if not quiz:
         raise HTTPException(status_code=404, detail="Quiz not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_quiz(quiz_id), user["id"])
     progress = await get_user_quiz_progress(user["id"], quiz_id)
     status = determine_quiz_status(progress)
     return GoalResponse(
@@ -288,8 +333,26 @@ async def submit_quiz_v1(
     quiz = await get_quiz(quiz_id)
     if not quiz:
         raise HTTPException(status_code=404, detail="Quiz not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_quiz(quiz_id), user["id"])
+    if quiz.get("answer_key") is None:
+        raise HTTPException(
+            status_code=409, detail="Assessment is not configured for verification"
+        )
+    try:
+        score = evaluate_answers(payload.answers, quiz["answer_key"])
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    await record_verified_attempt(
+        student_id=user["id"],
+        assessment_id=quiz_id,
+        assessment_type="quiz",
+        assessment_version=str(quiz["assessment_version"]),
+        answers=payload.answers,
+        score=score,
+        passing_score=70.0,
+    )
 
-    score: float = payload.score
+    score: float = score
     passing_score: float = 70.0
     passed: bool = score >= passing_score
     now: str = datetime.now(timezone.utc).isoformat()
@@ -336,9 +399,7 @@ async def get_user_progress_v1(
     )
 
 
-@router.patch(
-    "/users/me/lessons/{lesson_id}", response_model=UserLessonProgressResponse
-)
+@router.patch("/users/me/lessons/{lesson_id}", response_model=UserLessonProgressResponse)
 async def update_lesson_progress_v1(
     lesson_id: int,
     payload: UserLessonProgressUpdate,
@@ -347,6 +408,11 @@ async def update_lesson_progress_v1(
     lesson = await get_lesson(lesson_id)
     if not lesson:
         raise HTTPException(status_code=404, detail="Lesson not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_lesson(lesson_id), user["id"])
+    if payload.status.upper() in {"MASTERED", "COMPLETED"} or payload.completed_at:
+        raise HTTPException(
+            status_code=422, detail="Lesson completion requires verified activity evidence"
+        )
 
     await upsert_user_lesson_progress(
         user_id=user["id"],
@@ -371,9 +437,7 @@ async def update_lesson_progress_v1(
     return UserLessonProgressResponse(**progress)
 
 
-@router.patch(
-    "/users/me/practices/{practice_id}", response_model=UserPracticeProgressResponse
-)
+@router.patch("/users/me/practices/{practice_id}", response_model=UserPracticeProgressResponse)
 async def update_practice_progress_v1(
     practice_id: uuid.UUID,
     payload: UserPracticeProgressUpdate,
@@ -382,6 +446,10 @@ async def update_practice_progress_v1(
     practice = await get_practice(practice_id)
     if not practice:
         raise HTTPException(status_code=404, detail="Practice not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_practice(practice_id), user["id"])
+    raise HTTPException(
+        status_code=422, detail="Practice progress requires a verified assessment attempt"
+    )
 
     await upsert_user_practice_progress(
         user_id=user["id"],
@@ -413,6 +481,10 @@ async def update_quiz_progress_v1(
     quiz = await get_quiz(quiz_id)
     if not quiz:
         raise HTTPException(status_code=404, detail="Quiz not found")
+    await _require_item_enrollment(await _resolve_unit_id_from_quiz(quiz_id), user["id"])
+    raise HTTPException(
+        status_code=422, detail="Quiz progress requires a verified assessment attempt"
+    )
 
     await upsert_user_quiz_progress(
         user_id=user["id"],
@@ -442,6 +514,7 @@ async def list_units_v1(
     course_id: int,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> list[UnitSummary]:
+    await require_course_access(course_id, user)
     units = await list_units(course_id)
     return [
         UnitSummary(
@@ -465,6 +538,7 @@ async def get_resume_v1(
     course_id: int,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> ResumeResponse:
+    await require_course_access(course_id, user)
     from database.repositories.learning import get_resume_lesson
 
     row = await get_resume_lesson(user_id=user["id"], course_id=course_id)
@@ -491,11 +565,25 @@ async def enroll_in_course_v1(
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
 
-    return await provision_enrollment(
+    result = await provision_enrollment(
         user_id=user["id"],
         course_id=course_id,
         source_document_id=payload.source_document_id,
     )
+    if payload.source_document_id:
+        from database.repositories.student_plans import assign_student_plan
+
+        try:
+            assignment = await assign_student_plan(
+                student_id=user["id"],
+                course_id=course_id,
+                study_plan_id=UUID(payload.source_document_id),
+            )
+            result.assignment_id = assignment["id"]
+            result.study_plan_version = assignment["study_plan_version"]
+        except ValueError as error:
+            raise HTTPException(status_code=422, detail="Invalid StudyPlan UUID") from error
+    return result
 
 
 # ── Section unlock (instructor) ───────────────────────────────────────────────
@@ -507,17 +595,18 @@ async def unlock_section_v1(
     payload: SectionUnlockRequest,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> SectionUnlockResponse:
-    """Manually unlock a section for a specific student.
+    """Manually unlock a section for a specific enrolled student.
 
-    Inserts a section_unlock_overrides record and batch-upserts all locked
-    items in the section to not_started.  No role guard for now — RBAC to
-    be added in a future iteration.
+    Only an authorized instructor/admin for the course may perform this action.
     """
     from database import create_section_unlock_override, unlock_section_items
 
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
+    course_id = await course_id_for_section(section_id)
+    await require_course_manager(course_id, user)
+    await require_enrollment(course_id, payload.user_id)
 
     await create_section_unlock_override(
         user_id=payload.user_id,
@@ -789,9 +878,7 @@ async def update_flashcard(
         back=body.back,
     )
     if card is None:
-        raise HTTPException(
-            status_code=404, detail="Flashcard not found or access denied"
-        )
+        raise HTTPException(status_code=404, detail="Flashcard not found or access denied")
     if isinstance(card.get("unit_id"), int):
         invalidate_study_page_cache(card["unit_id"])
     return FlashcardResponse(**card)
@@ -811,9 +898,7 @@ async def delete_flashcard(
 
     card = await get_flashcard_by_id(card_id)
     if card is None or card["created_by"] != user["id"]:
-        raise HTTPException(
-            status_code=404, detail="Flashcard not found or access denied"
-        )
+        raise HTTPException(status_code=404, detail="Flashcard not found or access denied")
     await _delete_flashcard(card_id=card_id, created_by=user["id"])
     if isinstance(card.get("unit_id"), int):
         invalidate_study_page_cache(card["unit_id"])

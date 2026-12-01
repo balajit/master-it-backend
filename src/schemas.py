@@ -56,6 +56,8 @@ class Course(BaseModel):
     difficulty: str
     status: Literal["OPEN", "CLOSED", "COMING_SOON"]
     owner_id: int
+    provisioning_status: Literal["pending", "ready", "failed"] = "pending"
+    provisioning_error: str | None = None
 
 
 class GrantPermission(BaseModel):
@@ -849,6 +851,8 @@ class EnrollResponse(BaseModel):
     lessons_initialized: int = 0
     practices_initialized: int = 0
     quizzes_initialized: int = 0
+    assignment_id: UUID | None = None
+    study_plan_version: str | None = None
 
 
 # ── Section Unlock ──────────────────────────────────────────────────────────

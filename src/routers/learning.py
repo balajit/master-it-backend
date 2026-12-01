@@ -9,6 +9,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 
 from auth import get_current_user
+from authorization import require_course_manager, require_self_or_admin
 from database import (
     create_lesson,
     create_practice,
@@ -102,9 +103,7 @@ async def _resolve_unit_id_for_item(
 # ── Units ───────────────────────────────────────────────────────────────────
 
 
-@router.post(
-    "/courses/{course_id}/units", status_code=201, response_model=UnitCrudResponse
-)
+@router.post("/courses/{course_id}/units", status_code=201, response_model=UnitCrudResponse)
 async def create_unit_endpoint(
     course_id: int,
     payload: UnitCreate,
@@ -113,6 +112,7 @@ async def create_unit_endpoint(
     course = await get_course(course_id)
     if not course:
         raise HTTPException(status_code=404, detail="Course not found")
+    await require_course_manager(course_id, user, course)
     try:
         unit_id = await create_unit(
             course_id=course_id,
@@ -123,9 +123,7 @@ async def create_unit_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     unit = await get_unit(unit_id)
-    logger.info(
-        "Unit %d created in course %d by user %s", unit_id, course_id, user["id"]
-    )
+    logger.info("Unit %d created in course %d by user %s", unit_id, course_id, user["id"])
     invalidate_study_page_cache(unit_id)
     return UnitCrudResponse(**unit)
 
@@ -159,6 +157,10 @@ async def update_unit_endpoint(
     payload: UnitUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> UnitCrudResponse:
+    unit = await get_unit(unit_id)
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     updated = await update_unit(
         unit_id,
         title=payload.title,
@@ -178,6 +180,10 @@ async def delete_unit_endpoint(
     unit_id: int,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
+    unit = await get_unit(unit_id)
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     deleted = await delete_unit(unit_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Unit not found")
@@ -188,9 +194,7 @@ async def delete_unit_endpoint(
 # ── Sections ────────────────────────────────────────────────────────────────
 
 
-@router.post(
-    "/units/{unit_id}/sections", status_code=201, response_model=SectionCrudResponse
-)
+@router.post("/units/{unit_id}/sections", status_code=201, response_model=SectionCrudResponse)
 async def create_section_endpoint(
     unit_id: int,
     payload: SectionCreate,
@@ -199,6 +203,7 @@ async def create_section_endpoint(
     unit = await get_unit(unit_id)
     if not unit:
         raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     try:
         section_id = await create_section(
             unit_id=unit_id,
@@ -209,9 +214,7 @@ async def create_section_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     section = await get_section(section_id)
-    logger.info(
-        "Section %d created in unit %d by user %s", section_id, unit_id, user["id"]
-    )
+    logger.info("Section %d created in unit %d by user %s", section_id, unit_id, user["id"])
     invalidate_study_page_cache(unit_id)
     return SectionCrudResponse(**section)
 
@@ -259,6 +262,13 @@ async def update_section_endpoint(
     payload: SectionUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> SectionCrudResponse:
+    section = await get_section(section_id)
+    if not section:
+        raise HTTPException(status_code=404, detail="Section not found")
+    unit = await get_unit(int(section["unit_id"]))
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     updated = await update_section(
         section_id,
         title=payload.title,
@@ -281,6 +291,10 @@ async def delete_section_endpoint(
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
+    unit = await get_unit(int(section["unit_id"]))
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     unit_id = section["unit_id"]
     deleted = await delete_section(section_id)
     if not deleted:
@@ -292,9 +306,7 @@ async def delete_section_endpoint(
 # ── Lessons ─────────────────────────────────────────────────────────────────
 
 
-@router.post(
-    "/sections/{section_id}/lessons", status_code=201, response_model=LessonCrudResponse
-)
+@router.post("/sections/{section_id}/lessons", status_code=201, response_model=LessonCrudResponse)
 async def create_lesson_endpoint(
     section_id: int,
     payload: LessonCreate,
@@ -303,6 +315,10 @@ async def create_lesson_endpoint(
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
+    unit = await get_unit(int(section["unit_id"]))
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     try:
         lesson_id = await create_lesson(
             section_id=section_id,
@@ -314,9 +330,7 @@ async def create_lesson_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     lesson = await get_lesson(lesson_id)
-    logger.info(
-        "Lesson %d created in section %d by user %s", lesson_id, section_id, user["id"]
-    )
+    logger.info("Lesson %d created in section %d by user %s", lesson_id, section_id, user["id"])
     unit_id = await _resolve_unit_id_for_item(section_id=section_id)
     invalidate_study_page_cache(unit_id)
     return LessonCrudResponse(**lesson)
@@ -351,6 +365,14 @@ async def update_lesson_endpoint(
     payload: LessonUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> LessonCrudResponse:
+    lesson = await get_lesson(lesson_id)
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Lesson not found")
+    unit_id = await _resolve_unit_id_for_item(lesson_id=lesson_id)
+    unit = await get_unit(unit_id) if unit_id is not None else None
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     updated = await update_lesson(
         lesson_id,
         title=payload.title,
@@ -370,7 +392,14 @@ async def delete_lesson_endpoint(
     lesson_id: int,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
+    lesson = await get_lesson(lesson_id)
+    if not lesson:
+        raise HTTPException(status_code=404, detail="Lesson not found")
     unit_id = await _resolve_unit_id_for_item(lesson_id=lesson_id)
+    unit = await get_unit(unit_id) if unit_id is not None else None
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     deleted = await delete_lesson(lesson_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Lesson not found")
@@ -394,6 +423,10 @@ async def create_practice_endpoint(
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
+    unit = await get_unit(int(section["unit_id"]))
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     try:
         practice_id = await create_practice(
             section_id=section_id,
@@ -416,9 +449,7 @@ async def create_practice_endpoint(
     return PracticeCrudResponse(**practice)
 
 
-@router.get(
-    "/sections/{section_id}/practices", response_model=list[PracticeCrudResponse]
-)
+@router.get("/sections/{section_id}/practices", response_model=list[PracticeCrudResponse])
 async def list_practices_endpoint(
     section_id: int,
     user: dict[str, Any] = Depends(get_current_user),
@@ -447,6 +478,14 @@ async def update_practice_endpoint(
     payload: PracticeUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> PracticeCrudResponse:
+    practice = await get_practice(practice_id)
+    if not practice:
+        raise HTTPException(status_code=404, detail="Practice not found")
+    unit_id = await _resolve_unit_id_for_item(practice_id=practice_id)
+    unit = await get_unit(unit_id) if unit_id is not None else None
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     updated = await update_practice(
         practice_id,
         title=payload.title,
@@ -466,7 +505,14 @@ async def delete_practice_endpoint(
     practice_id: uuid.UUID,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
+    practice = await get_practice(practice_id)
+    if not practice:
+        raise HTTPException(status_code=404, detail="Practice not found")
     unit_id = await _resolve_unit_id_for_item(practice_id=practice_id)
+    unit = await get_unit(unit_id) if unit_id is not None else None
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     deleted = await delete_practice(practice_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Practice not found")
@@ -477,9 +523,7 @@ async def delete_practice_endpoint(
 # ── Quizzes ─────────────────────────────────────────────────────────────────
 
 
-@router.post(
-    "/sections/{section_id}/quizzes", status_code=201, response_model=QuizCrudResponse
-)
+@router.post("/sections/{section_id}/quizzes", status_code=201, response_model=QuizCrudResponse)
 async def create_quiz_endpoint(
     section_id: int,
     payload: QuizCreate,
@@ -488,6 +532,10 @@ async def create_quiz_endpoint(
     section = await get_section(section_id)
     if not section:
         raise HTTPException(status_code=404, detail="Section not found")
+    unit = await get_unit(int(section["unit_id"]))
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     try:
         quiz_id = await create_quiz(
             section_id=section_id,
@@ -496,9 +544,7 @@ async def create_quiz_endpoint(
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     quiz = await get_quiz(quiz_id)
-    logger.info(
-        "Quiz %s created in section %d by user %s", quiz_id, section_id, user["id"]
-    )
+    logger.info("Quiz %s created in section %d by user %s", quiz_id, section_id, user["id"])
     unit_id = await _resolve_unit_id_for_item(section_id=section_id)
     invalidate_study_page_cache(unit_id)
     return QuizCrudResponse(**quiz)
@@ -533,6 +579,14 @@ async def update_quiz_endpoint(
     payload: QuizUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> QuizCrudResponse:
+    quiz = await get_quiz(quiz_id)
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
+    unit_id = await _resolve_unit_id_for_item(quiz_id=quiz_id)
+    unit = await get_unit(unit_id) if unit_id is not None else None
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     updated = await update_quiz(
         quiz_id,
         title=payload.title,
@@ -549,7 +603,14 @@ async def delete_quiz_endpoint(
     quiz_id: uuid.UUID,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> None:
+    quiz = await get_quiz(quiz_id)
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Quiz not found")
     unit_id = await _resolve_unit_id_for_item(quiz_id=quiz_id)
+    unit = await get_unit(unit_id) if unit_id is not None else None
+    if not unit:
+        raise HTTPException(status_code=404, detail="Unit not found")
+    await require_course_manager(int(unit["course_id"]), user)
     deleted = await delete_quiz(quiz_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Quiz not found")
@@ -569,6 +630,7 @@ async def get_user_lesson_progress_endpoint(
     lesson_id: int,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> UserLessonProgressResponse:
+    require_self_or_admin(user_id, user)
     progress = await get_user_lesson_progress(user_id, lesson_id)
     if not progress:
         raise HTTPException(status_code=404, detail="Progress not found")
@@ -585,6 +647,11 @@ async def upsert_user_lesson_progress_endpoint(
     payload: UserLessonProgressUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> UserLessonProgressResponse:
+    require_self_or_admin(user_id, user)
+    if payload.status.upper() in {"MASTERED", "COMPLETED"} or payload.completed_at:
+        raise HTTPException(
+            status_code=422, detail="Lesson completion requires verified activity evidence"
+        )
     await upsert_user_lesson_progress(
         user_id=user_id,
         lesson_id=lesson_id,
@@ -610,6 +677,7 @@ async def get_user_practice_progress_endpoint(
     practice_id: uuid.UUID,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
+    require_self_or_admin(user_id, user)
     progress = await get_user_practice_progress(user_id, practice_id)
     if not progress:
         raise HTTPException(status_code=404, detail="Progress not found")
@@ -626,6 +694,10 @@ async def upsert_user_practice_progress_endpoint(
     payload: UserPracticeProgressUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> UserPracticeProgressResponse:
+    require_self_or_admin(user_id, user)
+    raise HTTPException(
+        status_code=422, detail="Practice progress requires a verified assessment attempt"
+    )
     await upsert_user_practice_progress(
         user_id=user_id,
         practice_id=practice_id,
@@ -652,6 +724,7 @@ async def get_user_quiz_progress_endpoint(
     quiz_id: uuid.UUID,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:
+    require_self_or_admin(user_id, user)
     progress = await get_user_quiz_progress(user_id, quiz_id)
     if not progress:
         raise HTTPException(status_code=404, detail="Progress not found")
@@ -668,6 +741,10 @@ async def upsert_user_quiz_progress_endpoint(
     payload: UserQuizProgressUpdate,
     user: dict[str, Any] = Depends(get_current_user),
 ) -> UserQuizProgressResponse:
+    require_self_or_admin(user_id, user)
+    raise HTTPException(
+        status_code=422, detail="Quiz progress requires a verified assessment attempt"
+    )
     await upsert_user_quiz_progress(
         user_id=user_id,
         quiz_id=quiz_id,

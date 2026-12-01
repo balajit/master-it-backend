@@ -57,6 +57,11 @@ class CourseModel(Base):
     owner_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
+    # Backend/LP mirror lifecycle.  Course creation is not complete until the
+    # corresponding LP course and bookshelf are durable.
+    provisioning_status: Mapped[str] = mapped_column(String, nullable=False, default="pending")
+    provisioning_error: Mapped[str | None] = mapped_column(String, nullable=True)
+    provisioning_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
 class RoleModel(Base):
@@ -206,6 +211,8 @@ class PracticeModel(Base):
     total_questions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     display_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     practice_type: Mapped[str | None] = mapped_column(String, nullable=True, default="practice")
+    answer_key: Mapped[list[int] | None] = mapped_column(JSONB, nullable=True)
+    assessment_version: Mapped[str] = mapped_column(String, nullable=False, default="1")
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
 
@@ -217,6 +224,8 @@ class QuizModel(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     section_id: Mapped[int] = mapped_column(Integer, ForeignKey("sections.id"), nullable=False)
     title: Mapped[str] = mapped_column(String, nullable=False)
+    answer_key: Mapped[list[int] | None] = mapped_column(JSONB, nullable=True)
+    assessment_version: Mapped[str] = mapped_column(String, nullable=False, default="1")
     created_at: Mapped[str] = mapped_column(String, nullable=False)
     updated_at: Mapped[str] = mapped_column(String, nullable=False)
 
@@ -272,6 +281,54 @@ class UserQuizProgressModel(Base):
     quiz_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("lp_quizzes.id"), primary_key=True)
     score: Mapped[float | None] = mapped_column(Float, nullable=True)
     completed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class StudentPlanAssignmentModel(Base):
+    """Learner-owned assignment to an immutable LP StudyPlan version."""
+
+    __tablename__ = "student_plan_assignments"
+    __table_args__ = (UniqueConstraint("student_id", "course_id", name="uq_student_plan_course"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    course_id: Mapped[int] = mapped_column(Integer, ForeignKey("courses.id"), nullable=False)
+    study_plan_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    study_plan_version: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="assigned")
+    target_date: Mapped[str | None] = mapped_column(String, nullable=True)
+    pacing_minutes_per_week: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    assigned_at: Mapped[str] = mapped_column(String, nullable=False)
+    completed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
+class AssessmentAttemptModel(Base):
+    """Immutable server-verified assessment evidence."""
+
+    __tablename__ = "assessment_attempts"
+    __table_args__ = (Index("idx_assessment_attempts_student", "student_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    student_id: Mapped[int] = mapped_column(Integer, ForeignKey("users.id"), nullable=False)
+    assessment_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    assessment_type: Mapped[str] = mapped_column(String, nullable=False)
+    assessment_version: Mapped[str] = mapped_column(String, nullable=False)
+    answers: Mapped[list[int]] = mapped_column(JSONB, nullable=False)
+    score: Mapped[float] = mapped_column(Float, nullable=False)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    verified_at: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class MasteryPolicyModel(Base):
+    """Versioned deterministic policy used to derive mastery."""
+
+    __tablename__ = "mastery_policies"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    version: Mapped[str] = mapped_column(String, unique=True, nullable=False)
+    practice_threshold_pct: Mapped[float] = mapped_column(Float, nullable=False, default=70.0)
+    quiz_threshold_pct: Mapped[float] = mapped_column(Float, nullable=False, default=70.0)
+    lesson_requires_verified_evidence: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True
+    )
 
 
 # ── Notes & Flashcards ───────────────────────────────────────────────────────

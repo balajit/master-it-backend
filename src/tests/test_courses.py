@@ -35,8 +35,8 @@ def mock_user() -> dict[str, Any]:
         "picture_url": "",
         "phone": "",
         "auth_provider": "local",
-        "roles": ["Student"],
-        "permissions": ["course:browse"],
+        "roles": ["Instructor"],
+        "permissions": ["course:browse", "course:write"],
     }
 
 
@@ -53,9 +53,7 @@ class TestCourseStudyPlan:
         self._mock_deps(app, mock_user)
 
         async def _run():
-            with patch(
-                "routers.courses.get_course", new_callable=AsyncMock, return_value=None
-            ):
+            with patch("routers.courses.get_course", new_callable=AsyncMock, return_value=None):
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as client:
@@ -70,9 +68,7 @@ class TestCourseStudyPlan:
 
         async def _run():
             with (
-                patch(
-                    "routers.courses.get_course", new_callable=AsyncMock
-                ) as mock_get_course,
+                patch("routers.courses.get_course", new_callable=AsyncMock) as mock_get_course,
                 patch(
                     "routers.courses.get_documents_by_course", new_callable=AsyncMock
                 ) as mock_get_docs,
@@ -103,17 +99,13 @@ class TestCourseStudyPlan:
         assert data["documents"] == []
         assert data["chapters"] == []
 
-    def test_study_plan_course_with_documents_no_book_returns_empty_chapters(
-        self, app, mock_user
-    ):
+    def test_study_plan_course_with_documents_no_book_returns_empty_chapters(self, app, mock_user):
         """Documents without assembled books are skipped from response."""
         self._mock_deps(app, mock_user)
 
         async def _run():
             with (
-                patch(
-                    "routers.courses.get_course", new_callable=AsyncMock
-                ) as mock_get_course,
+                patch("routers.courses.get_course", new_callable=AsyncMock) as mock_get_course,
                 patch(
                     "routers.courses.get_documents_by_course", new_callable=AsyncMock
                 ) as mock_get_docs,
@@ -178,9 +170,7 @@ class TestCourseStudyPlan:
 
         async def _run():
             with (
-                patch(
-                    "routers.courses.get_course", new_callable=AsyncMock
-                ) as mock_get_course,
+                patch("routers.courses.get_course", new_callable=AsyncMock) as mock_get_course,
                 patch(
                     "routers.courses.get_documents_by_course", new_callable=AsyncMock
                 ) as mock_get_docs,
@@ -228,9 +218,7 @@ class TestCourseStudyPlan:
                                 order=0,
                                 lesson_id=42,
                                 unit_id=10,
-                                pages=[
-                                    Page(id="p-001", page_number=1, order=0, items=[])
-                                ],
+                                pages=[Page(id="p-001", page_number=1, order=0, items=[])],
                             )
                         ],
                     )
@@ -266,9 +254,7 @@ class TestCourseStudyPlan:
 
         async def _run():
             with (
-                patch(
-                    "routers.courses.get_course", new_callable=AsyncMock
-                ) as mock_get_course,
+                patch("routers.courses.get_course", new_callable=AsyncMock) as mock_get_course,
                 patch(
                     "routers.courses.get_documents_by_course", new_callable=AsyncMock
                 ) as mock_get_docs,
@@ -277,11 +263,6 @@ class TestCourseStudyPlan:
                     "routers.courses.get_lessons_by_plan_ids_for_course",
                     new_callable=AsyncMock,
                 ) as mock_get_by_course,
-                patch(
-                    "routers.courses.get_lessons_by_titles_for_course",
-                    new_callable=AsyncMock,
-                    return_value=[],
-                ),
                 patch(
                     "routers.courses.get_sections_by_ids", new_callable=AsyncMock
                 ) as mock_sections,
@@ -329,11 +310,7 @@ class TestCourseStudyPlan:
                     chapters=[
                         BookChapter(
                             title="Scoped Chapter",
-                            lessons=[
-                                BookLesson(
-                                    title="Scoped Lesson", unit_id=lp_lesson_uuid
-                                )
-                            ],
+                            lessons=[BookLesson(title="Scoped Lesson", unit_id=lp_lesson_uuid)],
                         )
                     ],
                 )
@@ -348,9 +325,7 @@ class TestCourseStudyPlan:
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
                 ) as client:
-                    return await client.get(
-                        "/api/courses/9/study-plan"
-                    ), mock_get_by_course
+                    return await client.get("/api/courses/9/study-plan"), mock_get_by_course
 
         resp, mock_get_by_course = asyncio.run(_run())
         assert resp.status_code == 200
@@ -360,16 +335,14 @@ class TestCourseStudyPlan:
         assert len(mock_get_by_course.await_args_list) == 1
         assert mock_get_by_course.await_args_list[0].args[0] == 9
 
-    def test_study_plan_falls_back_to_title_mapping_when_plan_ids_miss(
+    def test_study_plan_does_not_fallback_to_title_mapping_when_plan_ids_miss(
         self, app, mock_user
     ):
         self._mock_deps(app, mock_user)
 
         async def _run():
             with (
-                patch(
-                    "routers.courses.get_course", new_callable=AsyncMock
-                ) as mock_get_course,
+                patch("routers.courses.get_course", new_callable=AsyncMock) as mock_get_course,
                 patch(
                     "routers.courses.get_documents_by_course", new_callable=AsyncMock
                 ) as mock_get_docs,
@@ -378,10 +351,6 @@ class TestCourseStudyPlan:
                     "routers.courses.get_lessons_by_plan_ids_for_course",
                     new_callable=AsyncMock,
                 ) as mock_get_by_course,
-                patch(
-                    "routers.courses.get_lessons_by_titles_for_course",
-                    new_callable=AsyncMock,
-                ) as mock_get_by_title,
                 patch(
                     "routers.courses.get_sections_by_ids", new_callable=AsyncMock
                 ) as mock_sections,
@@ -433,9 +402,7 @@ class TestCourseStudyPlan:
                     chapters=[
                         BookChapter(
                             title="Fallback Chapter",
-                            lessons=[
-                                BookLesson(title="Lesson 1", unit_id=lp_unit_uuid)
-                            ],
+                            lessons=[BookLesson(title="Lesson 1", unit_id=lp_unit_uuid)],
                         )
                     ],
                 )
@@ -450,17 +417,8 @@ class TestCourseStudyPlan:
 
                 # Simulate missing plan_lesson_id mapping for this lesson.
                 mock_get_by_course.return_value = []
-                # Fallback uses lesson/unit titles within the same course.
-                mock_get_by_title.return_value = [
-                    {
-                        "id": 714,
-                        "title": "Section 1.1 The Stories of Two Chemicals",
-                        "section_id": 1396,
-                        "display_order": 1,
-                        "plan_lesson_id": "574107af-d4fd-43c7-ac56-a1bf28eccf74",
-                    }
-                ]
-                mock_sections.return_value = [{"id": 1396, "unit_id": 1675}]
+                # Missing UUID mappings must not attach content to a title match.
+                mock_sections.return_value = []
 
                 async with httpx.AsyncClient(
                     transport=ASGITransport(app=app), base_url="http://test"
@@ -471,17 +429,15 @@ class TestCourseStudyPlan:
         assert resp.status_code == 200
         payload = resp.json()
         lesson = payload["chapters"][0]["lessons"][0]
-        assert lesson["lesson_id"] == 714
-        assert lesson["unit_id"] == 1675
+        assert lesson["lesson_id"] is None
+        assert lesson["unit_id"] is None
 
     def test_study_plan_incomplete_documents_are_skipped(self, app, mock_user):
         self._mock_deps(app, mock_user)
 
         async def _run():
             with (
-                patch(
-                    "routers.courses.get_course", new_callable=AsyncMock
-                ) as mock_get_course,
+                patch("routers.courses.get_course", new_callable=AsyncMock) as mock_get_course,
                 patch(
                     "routers.courses.get_documents_by_course", new_callable=AsyncMock
                 ) as mock_get_docs,
@@ -535,9 +491,7 @@ class TestCourseStudyPlan:
 
         async def _run():
             with (
-                patch(
-                    "routers.courses.get_course", new_callable=AsyncMock
-                ) as mock_get_course,
+                patch("routers.courses.get_course", new_callable=AsyncMock) as mock_get_course,
                 patch(
                     "routers.courses.get_documents_by_course", new_callable=AsyncMock
                 ) as mock_get_docs,
@@ -773,9 +727,7 @@ class TestAddCourse:
                 "learning_platform.api.deps.get_session_factory",
                 return_value=_fake_session_factory,
             ):
-                await courses_router._create_book_shelf(
-                    course_id=42, title="Organic Chemistry"
-                )
+                await courses_router._create_book_shelf(course_id=42, title="Organic Chemistry")
 
         asyncio.run(_run())
 
